@@ -1,28 +1,14 @@
-# Dependencies
 node_modules/
-.pnpm-store/
-
-# Build outputs
-dist/
-build/
-.vite/
-
-# Environment & secrets
+.venv/
 .env
-.env.local
-.env.*.local
-
-# Databases & local state
-*.sqlite
-*.sqlite3
+.local/
+backend/app/frontend/
+__pycache__/
+*.py[cod]
 *.db
-
-# Logs
-*.log
-npm-debug.log*
-
-# OS & editor
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.tsbuildinfo
+.tanstack/
 .DS_Store
-.vscode/
-.idea/
-*.swp

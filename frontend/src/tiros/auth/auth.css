@@ -1,0 +1,119 @@
+/* the 「发送验证码」 button inside the email field, and its countdown */
+.lg-send {
+  flex: none;
+  align-self: center;
+  height: 28px;
+  padding: 0 0 0 var(--s3);
+  border-left: 1px solid var(--line-2);
+  font-size: var(--t-sub);
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.lg-send::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+.lg-send:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.lg-send.dim {
+  color: var(--muted);
+}
+.lg-send.wait {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.lg-field.bad {
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+}
+.lg-pw-hint {
+  flex: none;
+  font-size: var(--t-cap);
+  font-weight: 500;
+  color: var(--danger);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lg-note {
+  margin: var(--s2) 0 0;
+  font-size: var(--t-cap);
+  line-height: var(--t-cap-lh);
+  color: var(--sub);
+  text-align: center;
+}
+
+/* Google sign-in (google.tsx): the official button, then 「或」 above the email form; fades in once ready */
+.lg-google {
+  opacity: 0;
+  transition: opacity var(--t-micro);
+}
+.lg-google.in {
+  opacity: 1;
+}
+.lg-google.wait {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.lg-gbtn {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  color-scheme: light;
+}
+.lg-google .lg-or {
+  margin: var(--s4) 0;
+}
+/* the consent step after a first Google sign-in: whose account this is */
+.lg-gwho {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: var(--s2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.lg-gwho-k {
+  font-size: var(--t-cap);
+  color: var(--sub);
+}
+.lg-gwho b {
+  font-size: var(--t-body);
+  color: var(--ink);
+  font-weight: 600;
+}
+.lg-gwho-e {
+  font-size: var(--t-sub);
+  color: var(--ink-2);
+}
+
+/* organization sign-in (org.tsx): one button per organization above Google and the email form */
+.lg-orgs .lg-org {
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.lg-orgs .lg-org + .lg-org {
+  margin-top: var(--s2);
+}
+.lg-orgs .lg-or {
+  margin: var(--s4) 0;
+}
+.lg-return {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4) 0;
+}
+.lg-return-t {
+  margin: 0;
+  text-align: center;
+  color: var(--ink);
+  font-size: var(--t-body);
+}

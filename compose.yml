@@ -1,0 +1,37 @@
+# 完整的一套：Postgres（pgvector）、Redis、接口和页面、后台任务。先 cp .env.example .env，把几处 changethis 都换掉，再：
+#   docker compose up -d --build
+#   docker compose exec api python scripts/open_room.py    # 建主持人和房间，打印群码
+name: unsaid
+x-app: &app
+  build: .
+  image: unsaid
+  env_file: .env
+  environment: &env
+    ENVIRONMENT: local
+    DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?写在 .env 里}@db:5432/app
+    REDIS_URL: redis://redis:6379/0
+    TASK_QUEUE_MODE: arq
+  volumes: ["media:/media"]
+services:
+  db:
+    image: pgvector/pgvector:pg18-trixie
+    environment: {POSTGRES_USER: postgres, POSTGRES_DB: app, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?写在 .env 里}"}
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U postgres -d app"], interval: 5s, timeout: 3s, retries: 20}
+  redis:
+    image: redis:7.4-alpine
+  prestart:
+    <<: *app
+    command: ["bash", "scripts/prestart.sh"]
+    depends_on: {db: {condition: service_healthy}}
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+    depends_on: &ready
+      redis: {condition: service_started}
+      prestart: {condition: service_completed_successfully}
+  worker:
+    <<: *app
+    command: ["arq", "app.worker.WorkerSettings"]
+    depends_on: *ready
+volumes: {db: {}, media: {}}
