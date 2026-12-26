@@ -1,10 +1,9 @@
 /* 一键找人: the people a find-people message found, right under the reply (content_json.type "people_search").
    Each person: avatar, name, school (自填) and headline, why they match, 看主页 and 关注 / 回关 (私信 once you
-   follow each other: 联系人 = 互相关注). Publishing the need is the optional next step: it sends
-   「把需求发出去：…」, which goes through the usual draft and 确认发布. */
+   follow each other: 联系人 = 互相关注). */
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { type AgentSessionPublic, FollowsService } from "@/client"
+import { FollowsService } from "@/client"
 import { qk, useFollowSummary, useMe } from "../../api/me"
 import { Ico } from "../../core/icons"
 import { toast } from "../../core/layers"
@@ -12,7 +11,6 @@ import { useNav } from "../../core/nav"
 import { errText, openMutualDm, useContactPeople } from "../contacts/people"
 import { askThrough } from "./bump"
 import { Inst, PersonAv, type PersonBits, personRoute } from "./person"
-import { send } from "./runs"
 
 export interface FoundPerson {
   user_id: string
@@ -229,20 +227,14 @@ function PostHit({ post }: { post: FoundPost }) {
 
 export function PeopleFoundCard({
   card,
-  session,
-  latest,
+  sid,
 }: {
   card: PeopleSearchCard
-  session: AgentSessionPublic | null
-  /** only the newest card offers to publish (an older one would publish an old need) */
-  latest: boolean
+  sid: string | null
 }) {
-  const qc = useQueryClient()
   const people = card.candidates ?? []
   const posts = card.posts ?? []
   const hasAny = people.length > 0 || posts.length > 0
-  const publish = () =>
-    void send(qc, { session, text: `把需求发出去：${card.query}` })
   return (
     <div className={`req pa-found${hasAny ? " found" : ""}`}>
       <div className="req-top">
@@ -258,12 +250,7 @@ export function PeopleFoundCard({
       {people.length ? (
         <div className="cands">
           {people.map((p) => (
-            <Person
-              key={p.user_id}
-              p={p}
-              need={card.query}
-              sid={session?.id ?? null}
-            />
+            <Person key={p.user_id} p={p} need={card.query} sid={sid} />
           ))}
         </div>
       ) : null}
@@ -274,26 +261,6 @@ export function PeopleFoundCard({
           ))}
         </div>
       ) : null}
-      {latest && session ? (
-        hasAny ? (
-          <button type="button" className="link pa-found-pub" onClick={publish}>
-            没找到合适的？把需求发出去
-          </button>
-        ) : (
-          <div className="row2 pa-acts">
-            <button
-              type="button"
-              className="btn tinted sm press"
-              onClick={publish}
-            >
-              把需求发出去
-            </button>
-          </div>
-        )
-      ) : null}
-      <p className="ai-mark">
-        {hasAny ? "AI 生成 · 关注、发私信都由你自己决定" : "AI 生成"}
-      </p>
     </div>
   )
 }

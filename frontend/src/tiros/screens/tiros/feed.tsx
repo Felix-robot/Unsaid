@@ -16,6 +16,7 @@ import { SCREENS, useNav } from "../../core/nav"
 import { toMs } from "../../core/util"
 import { agentErrorText, ak, memLines, memTags, useRequest } from "./data"
 import { Searching } from "./match"
+import { plainAsk } from "./pics"
 import { ResearchProgress } from "./research"
 import {
   check,
@@ -59,7 +60,7 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
           throwOnError: true,
         })
       toast(
-        ok ? (isCard ? "AI 供需名片已生效" : "已记住") : "已忽略",
+        ok ? (isCard ? "名片好了" : "已记住") : "已忽略",
         ok ? "check" : undefined,
       )
       for (const queryKey of [
@@ -81,7 +82,14 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
       setBusy(false)
     }
   }
-  const text = lines.join("；") || tags.join("、")
+  /* a card says itself in one line; the rest is under 手动微调 */
+  const c = (p.content ?? {}) as Record<string, unknown>
+  const one = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+  const text =
+    (isCard
+      ? plainAsk(one(c.headline)) ||
+        plainAsk(one(c.bio)).split(/(?<=[。！？!?])|\n/)[0]
+      : lines.join("；")) || tags.join("、")
   if (state === "REJECTED")
     return (
       <div className="mem-note">
@@ -96,7 +104,7 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
       <div className="mem-note">
         <p>
           <Ico n={isCard ? "spark" : "brain"} />
-          <span>{isCard ? `已更新供需名片：${text}` : `已记住：${text}`}</span>
+          <span>{isCard ? `你的名片：${text}` : `已记住：${text}`}</span>
           <button
             type="button"
             className="link"
@@ -111,9 +119,7 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
     <div className="mem-note">
       <p>
         <Ico n={isCard ? "spark" : "brain"} />
-        <span>
-          {isCard ? `AI 为你总结的供需名片：${text}` : `想记住：${text}`}
-        </span>
+        <span>{isCard ? `你的名片：${text}` : `想记住：${text}`}</span>
         <button
           type="button"
           className="link"
@@ -126,9 +132,7 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
         {tags.length ? (
           <>
             <span>
-              {isCard
-                ? "确认后将同步到你的公开名片与搜索标签："
-                : "要显示在你的主页标签里吗？"}
+              {isCard ? "别人搜这些词能找到你" : "要显示在你的主页标签里吗？"}
             </span>
             <div className="tags">
               {tags.map((t) => (
@@ -154,7 +158,7 @@ export function ProposalNote({ p }: { p: MemoryProposalPublic }) {
             disabled={busy}
             onClick={() => void act(true)}
           >
-            {isCard ? "生成并公开名片" : tags.length ? "记住并显示" : "记住"}
+            {isCard ? "公开名片" : tags.length ? "记住并显示" : "记住"}
           </button>
         </div>
       </div>
@@ -195,12 +199,24 @@ export function InsightNote({
 }
 
 /* ---------------- a run in the conversation ---------------- */
+const orb = { on: 0, off: -1e9 }
 export function Thinking() {
-  const [show, setShow] = useState(false)
+  /* handed from the line being sent to its run: it stays, it does not blink */
+  const [show, setShow] = useState(
+    () => orb.on > 0 || performance.now() - orb.off < 600,
+  )
   useEffect(() => {
     const t = window.setTimeout(() => setShow(true), 300)
     return () => window.clearTimeout(t)
   }, [])
+  useEffect(() => {
+    if (!show) return
+    orb.on++
+    return () => {
+      orb.on--
+      orb.off = performance.now()
+    }
+  }, [show])
   if (!show) return null
   return (
     <div className="t-think" role="status">
@@ -267,7 +283,6 @@ function ApprovalCard({ run }: { run: RunState }) {
           </button>
         </div>
       )}
-      <p className="ai-mark">AI 生成 · 确认后才会{publish ? "发布" : "执行"}</p>
     </div>
   )
 }

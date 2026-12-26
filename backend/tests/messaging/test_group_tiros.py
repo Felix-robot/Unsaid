@@ -2,7 +2,7 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, col, select
+from sqlmodel import Session, select
 
 from tests.messaging.test_messaging import messaging_fixture
 
@@ -351,32 +351,8 @@ def test_group_tiro_reply_cleans_wrappers_and_retries_empty(monkeypatch: pytest.
     assert tiro_reply._model_reply({"ask": "在吗", "context": []}) == ("第二次才有", 10)
 
 
-def test_tiro_welcomes_a_new_member_once(client: TestClient, db: Session) -> None:
-    """Joining by code puts one Tiro welcome in the group's main room (everyone sees who came in)."""
+def test_joining_says_nothing_in_the_group(client: TestClient, db: Session) -> None:
+    """What the app can do is told once, in the first-run guide; the group stays quiet."""
     owner, _member, _, community_id, _ = messaging_fixture(client, db)
     rooms = client.get(f"/api/v1/communities/{community_id}/rooms", headers=owner).json()
-    welcomes = [
-        r for room in rooms for r in _replies(client, owner, room["id"])
-        if (r.get("content_json") or {}).get("type") == "tiros_welcome"
-    ]
-    assert len(welcomes) == 1
-    assert welcomes[0]["content"].startswith("欢迎 ") and "@Tiro" in welcomes[0]["content"]
-    assert welcomes[0]["reply_to_id"] is None
-
-
-def test_welcome_does_not_hold_back_the_newcomers_first_ask(client: TestClient, db: Session) -> None:
-    """The welcome says 「直接 @Tiro 问」: asking right after joining must not hit the reply cooldown or quota."""
-    from app.billing.service import group_replies_today
-    from app.messaging.models import CommunityMessage, CommunityRoom
-    from app.messaging.tiro_reply import reply_status
-
-    _owner, _member, _, community_id, _ = messaging_fixture(client, db)
-    db.expire_all()
-    rooms = db.exec(select(CommunityRoom.id).where(CommunityRoom.community_id == uuid.UUID(community_id))).all()
-    welcome = db.exec(select(CommunityMessage).where(
-        CommunityMessage.kind == "TIROS_REPLY", col(CommunityMessage.room_id).in_(rooms))).all()
-    assert len(welcome) == 1 and (welcome[0].content_json or {}).get("type") == "tiros_welcome"
-    room = db.get(CommunityRoom, welcome[0].room_id)
-    assert room is not None
-    assert reply_status(db, room_id=room.id, user_id=welcome[0].sender_id) == "queued"
-    assert group_replies_today(db, welcome[0].sender_id) == 0
+    assert not [r for room in rooms for r in _replies(client, owner, room["id"])]

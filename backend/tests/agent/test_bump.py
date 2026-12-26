@@ -132,7 +132,7 @@ def test_keep_goes_only_when_chosen(pair: tuple[Someone, Someone], db: Session) 
     db.commit()
     bump = send(a, draft, carry=[0])
     theirs = b.get(f"/bumps/{bump['id']}")
-    assert theirs["word"] == "上次没说完"
+    assert theirs["word"] == ""  # never the asker's own words
     assert "紧张" not in str(theirs)
 
 
@@ -343,17 +343,25 @@ def test_just_getting_to_know_needs_no_time(pair: tuple[Someone, Someone]) -> No
 
 def test_the_time_they_named_is_one_tap_away(pair: tuple[Someone, Someone]) -> None:
     a, b = pair
-    bump = send(a, a.say(f"想约{b.name}周六下午打羽毛球"))
-    reply = b.say("周六不行，周日下午可以")
+    # never today: the day is then called 「今天」
+    one, two = (
+        "周"
+        + "一二三四五六日"[
+            (datetime.now(ZoneInfo("Asia/Shanghai")) + timedelta(days=n)).weekday()
+        ]
+        for n in (3, 4)
+    )
+    bump = send(a, a.say(f"想约{b.name}{one}下午打羽毛球"))
+    reply = b.say(f"{one}不行，{two}下午可以")
     assert send(b, reply)["status"] == "STUCK"
     path = f"/bumps/{bump['id']}"
-    assert "周日下午" in a.get(path)["offer"] and a.get(path)["needs_me"]
-    # b already said no to Saturday: it is not offered back
+    assert f"{two}下午" in a.get(path)["offer"] and a.get(path)["needs_me"]
+    # b already said no to the first: it is not offered back
     assert b.get(path)["offer"] is None and not b.get(path)["needs_me"]
     assert b.get(path)["offered"] and not a.get(path)["offered"]
     assert b.post(f"{path}:take").status_code == 409
     done = a.post(f"{path}:take").json()
-    assert done["status"] == "SLIP" and "周日" in done["result"]["line"], done
+    assert done["status"] == "SLIP" and two in done["result"]["line"], done
     assert b.last()["content_json"]["bump_id"] == bump["id"]
 
 

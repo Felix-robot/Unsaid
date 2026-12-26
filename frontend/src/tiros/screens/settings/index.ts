@@ -3,11 +3,10 @@
    helpsearch is merged into help. */
 import { defineScreens } from "../../core/nav"
 import { AccountScreen } from "./Account"
-import { HelpArtScreen, HelpCatScreen, HelpScreen } from "./Help"
+import { HelpScreen } from "./Help"
 import { LookScreen } from "./Look"
-import { OpenApiScreen } from "./OpenApi"
-import { NotifScreen, PermsScreen } from "./Perms"
-import { BlockedScreen, PrivacyScreen } from "./Privacy"
+import { NotifScreen } from "./Notif"
+import { PrivacyScreen } from "./Privacy"
 import { AdminScreen, SettingsScreen } from "./Settings"
 import { AboutScreen, StorageScreen } from "./Storage"
 
@@ -19,14 +18,9 @@ defineScreens({
   account: { C: AccountScreen, cls: set },
   look: { C: LookScreen, cls: set },
   privacy: { C: PrivacyScreen, cls: set },
-  blocked: { C: BlockedScreen, cls: set },
-  perms: { C: PermsScreen, cls: set },
   notif: { C: NotifScreen, cls: set },
   storage: { C: StorageScreen, cls: set },
   about: { C: AboutScreen, cls: set },
   help: { C: HelpScreen, cls: help },
-  helpcat: { C: HelpCatScreen, cls: help },
-  helpart: { C: HelpArtScreen, cls: help },
   admin: { C: AdminScreen, cls: set },
-  openapi: { C: OpenApiScreen, cls: set },
 })

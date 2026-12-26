@@ -1,0 +1,358 @@
+/* Signed-out pages (Night.tsx, Welcome.tsx, AuthPages.tsx). The pages are always at night, whatever the theme,
+   so the tokens the shared form controls read are set here. */
+@font-face {
+  font-family: "Night Title";
+  src: url("./night-title.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+.login.wool {
+  --bg: #10152b;
+  --surface: rgb(255 255 255 / 0.07);
+  --ink: #f4efe6;
+  --ink-2: #d5dce9;
+  --sub: #aab4cc;
+  --muted: #929db8;
+  --line: rgb(214 222 240 / 0.18);
+  --line-2: rgb(214 222 240 / 0.42);
+  --btn: #f0cfa0;
+  --on-btn: #2a2030;
+  --acc: #f0cfa0;
+  --on-acc: #2a2030;
+  --danger: #ffb3a1;
+  color: var(--ink);
+  color-scheme: dark;
+  background: linear-gradient(#0c1022, #171c31 46%, #10152b 70%);
+}
+.wool input {
+  color: var(--ink);
+  caret-color: var(--btn);
+}
+.wool input:-webkit-autofill {
+  -webkit-text-fill-color: #f4efe6;
+  transition: background-color 99999s;
+}
+.wo-sky {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+  overflow: hidden;
+}
+.wo-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 58% 72%, #9fb0d6 0 1px, transparent 1.7px),
+    radial-gradient(circle at 66% 76%, #ffe9c4 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 66% 61%, #ffe9c4 0 1.3px, transparent 2px),
+    radial-gradient(circle at 13% 58%, #ffe9c4 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 12% 69%, #9fb0d6 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 58% 84%, #ffe9c4 0 1.3px, transparent 2px),
+    radial-gradient(circle at 80% 2%, #dfe6f7 0 1.3px, transparent 2px),
+    radial-gradient(circle at 8% 5%, #ffe9c4 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 77% 4%, #9fb0d6 0 1px, transparent 1.7px),
+    radial-gradient(circle at 57% 76%, #ffe9c4 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 82% 38%, #dfe6f7 0 1px, transparent 1.7px),
+    radial-gradient(circle at 85% 11%, #9fb0d6 0 1px, transparent 1.7px),
+    radial-gradient(circle at 53% 71%, #9fb0d6 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 41% 30%, #9fb0d6 0 1.3px, transparent 2px),
+    radial-gradient(circle at 4% 9%, #dfe6f7 0 1.3px, transparent 2px),
+    radial-gradient(circle at 52% 14%, #9fb0d6 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 9% 3%, #ffe9c4 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 27% 7%, #9fb0d6 0 1px, transparent 1.7px),
+    radial-gradient(circle at 91% 51%, #dfe6f7 0 1px, transparent 1.7px),
+    radial-gradient(circle at 73% 81%, #9fb0d6 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 44% 12%, #9fb0d6 0 0.9px, transparent 1.6px),
+    radial-gradient(circle at 2% 53%, #ffe9c4 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 32% 91%, #dfe6f7 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 8% 60%, #ffe9c4 0 1px, transparent 1.7px),
+    radial-gradient(circle at 88% 72%, #9fb0d6 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 66% 25%, #9fb0d6 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 83% 50%, #9fb0d6 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 54% 28%, #9fb0d6 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 76% 39%, #ffe9c4 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 24% 51%, #dfe6f7 0 1.3px, transparent 2px),
+    radial-gradient(circle at 6% 19%, #9fb0d6 0 0.8px, transparent 1.5px),
+    radial-gradient(circle at 34% 2%, #9fb0d6 0 1.3px, transparent 2px),
+    radial-gradient(circle at 38% 50%, #dfe6f7 0 0.7px, transparent 1.4px),
+    radial-gradient(circle at 12% 27%, #ffe9c4 0 1.3px, transparent 2px);
+  opacity: 0.6;
+}
+.wo-near {
+  position: absolute;
+  left: 7%;
+  top: calc(var(--ti) + 34px);
+  width: 76px;
+  animation: wo-float 9s ease-in-out infinite;
+}
+.wo-near img {
+  display: block;
+  width: 100%;
+}
+.wo-near .wo-friend {
+  position: absolute;
+  width: 34px;
+  left: 21px;
+  top: -23px;
+}
+.wo-far {
+  position: absolute;
+  right: 9%;
+  top: calc(var(--ti) + 96px);
+  width: 42px;
+  opacity: 0.75;
+  animation: wo-float 12s -4s ease-in-out infinite;
+}
+.wo-text {
+  position: relative;
+  z-index: 2;
+  padding: calc(var(--ti) + 132px) 28px 0;
+  text-align: center;
+}
+.wo-name {
+  margin: 0;
+  font-family: "Night Title", "Songti SC", "Noto Serif SC", serif;
+  font-weight: 500;
+  font-size: 52px;
+  line-height: 1.2;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: #f6eedf;
+}
+.wo-line {
+  margin: 14px 0 0;
+  font-family: "Night Title", "Songti SC", "Noto Serif SC", serif;
+  font-size: 20px;
+  line-height: 1.6;
+  color: #f0cfa0;
+}
+.wo-desc {
+  margin: 10px 0 0;
+  font-size: 15px;
+  line-height: 1.7;
+  color: #c3cce0;
+}
+.wo-desc span {
+  display: block;
+}
+.wo-land {
+  position: relative;
+  margin-top: auto;
+  height: 190px;
+}
+.wo-ground {
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  width: max(560px, 128%);
+  max-width: none;
+  transform: translateX(-54%);
+  -webkit-mask-image: linear-gradient(#000 52%, transparent);
+  mask-image: linear-gradient(#000 52%, transparent);
+}
+.wo-tiro {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 74px;
+  width: 112px;
+  margin-left: -56px;
+  transform-origin: 50% 92%;
+  animation: wo-breathe 4.6s ease-in-out infinite;
+}
+.wo-shade {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 72px;
+  width: 92px;
+  height: 16px;
+  margin-left: -46px;
+  background: radial-gradient(closest-side, rgb(6 9 20 / 0.6), transparent);
+}
+.wo-flower {
+  position: absolute;
+  left: calc(50% + 62px);
+  bottom: 84px;
+  width: 38px;
+  transform: rotate(8deg);
+}
+.wo-act {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 28px calc(var(--bi, 0px) + 22px);
+}
+.wo-go {
+  width: 100%;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26px;
+  font-size: 17px;
+  font-weight: 600;
+  background: var(--btn);
+  color: var(--on-btn);
+}
+.wo-in {
+  min-height: 48px;
+  line-height: 48px;
+  padding: 0 16px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.wo-legal {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.wo-legal .lg-link {
+  color: var(--ink-2);
+}
+
+/* above a form */
+.wo-sky.small {
+  min-height: 248px;
+}
+.small .wo-text {
+  padding-top: calc(var(--ti) + 40px);
+}
+.small .wo-name {
+  font-size: 38px;
+}
+.small .wo-land {
+  height: 150px;
+}
+.small .wo-near {
+  width: 54px;
+  top: calc(var(--ti) + 78px);
+}
+.small .wo-near .wo-friend {
+  width: 25px;
+  left: 14px;
+  top: -17px;
+}
+.small .wo-far {
+  width: 30px;
+  top: calc(var(--ti) + 58px);
+}
+.small .wo-tiro {
+  width: 88px;
+  margin-left: -44px;
+}
+.small .wo-flower {
+  left: calc(50% + 48px);
+  width: 30px;
+}
+.wool .lg-form {
+  background: none;
+  padding-top: 0;
+}
+.wool .lg-form::before {
+  display: none;
+}
+.wool .lg-btn.apple,
+.phone.dark .wool .lg-btn.apple {
+  background: rgb(255 255 255 / 0.08);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* the consent sheet over these pages */
+body:has(.login.wool) .cg-sheet {
+  --cg-bg: #181d30;
+  --cg-ink: #f4efe6;
+  --cg-ink2: #aab4cc;
+  --cg-line: rgb(222 230 246 / 0.2);
+}
+body:has(.login.wool) .cg-sheet .cg-btns .lg-btn.cg-pri {
+  background: #f0cfa0;
+  color: #2a2030;
+}
+
+@media (max-height: 700px) {
+  .small .wo-name {
+    font-size: 32px;
+  }
+  .small .wo-land {
+    height: 138px;
+  }
+  .small .wo-tiro {
+    width: 72px;
+    margin-left: -36px;
+  }
+  .wo-sky {
+    min-height: 372px;
+  }
+  .wo-text {
+    padding-top: calc(var(--ti) + 92px);
+  }
+  .wo-land {
+    height: 160px;
+  }
+  .wo-sky.small {
+    min-height: 236px;
+  }
+  .small .wo-text {
+    padding-top: calc(var(--ti) + 22px);
+  }
+}
+@keyframes wo-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes wo-breathe {
+  50% {
+    transform: scale(1.02, 0.975);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wo-near,
+  .wo-far,
+  .wo-tiro {
+    animation: none;
+  }
+}
+
+/* the name is drawn, not set in a font: the same on every phone */
+.wool .wo-name .wordmark {
+  display: block;
+  height: 1.25em;
+  width: auto;
+  margin: 0 auto;
+}
+/* the box to tick must read as one on the dark sky */
+.wool .lg-agree {
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+.wool .lg-check {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 2px #f0cfa0;
+}
+.wool .lg-check.on {
+  background: #f0cfa0;
+  color: #2a2030;
+  box-shadow: none;
+}
+.wool .lg-check .ico {
+  width: 16px;
+  height: 16px;
+}
+.wool .lg-agree.nudge {
+  background: rgb(255 170 150 / 0.16);
+  box-shadow: inset 0 0 0 1.5px #ffaa96;
+}

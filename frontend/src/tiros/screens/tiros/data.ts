@@ -78,6 +78,14 @@ let chosen: string | null = (() => {
 })()
 const sidSubs = new Set<() => void>()
 
+/** a talk about one feeling, opened from its thing on the planet: never the main talk by itself
+    (the same words as THING in backend app/bump/service.py) */
+const THING = "心事 · "
+const mainOf = (list: AgentSessionPublic[] | undefined) =>
+  list?.find((s) => !s.title?.startsWith(THING))
+export const feelingOf = (s: AgentSessionPublic | null) =>
+  s?.title?.startsWith(THING) ? s.title.slice(THING.length) : null
+
 /** pick a conversation; null starts a new one (made on its first message) */
 export function chooseSession(id: string | null) {
   chosen = id ?? ""
@@ -104,7 +112,8 @@ export function useCurrentSession() {
   const list = q.data
   let session: AgentSessionPublic | null = null
   if (c !== "" && list)
-    session = (c ? list.find((s) => s.id === c) : undefined) ?? list[0] ?? null
+    session =
+      (c ? list.find((s) => s.id === c) : undefined) ?? mainOf(list) ?? null
   return { session, sid: session?.id ?? null, isNew: c === "", q }
 }
 
@@ -137,7 +146,7 @@ export function likelySession(qc: QueryClient): string | null {
   const list = qc.getQueryData(ak.sessions) as AgentSessionPublic[] | undefined
   return (
     (chosen && (!list || list.some((s) => s.id === chosen)) ? chosen : null) ??
-    list?.[0]?.id ??
+    mainOf(list)?.id ??
     null
   )
 }

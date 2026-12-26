@@ -1,24 +1,17 @@
-/* 主页 (V9 profileScreen): one content page for me and for others — cover, avatar, name, @handle, bio,
-   school (self-declared), featured tags, follow counts, then 「Tiros 眼中的你 / ta」 (AI-generated) and the three
-   boards, then the 帖子 / 回复 tabs. Routes: {n:"me"}, {n:"person", id: handle} or {n:"person", p:{userId}}. */
-import {
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query"
+/* 主页: someone else's page — cover, avatar, name, bio, school (self-declared), featured tags, 「Tiro 眼中的 ta」 and what
+   they need or offer. My own link opens 我的资料. Routes: {n:"person", id: handle} or {n:"person", p:{userId}}. */
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, type UIEvent, useState } from "react"
 import {
-  ContentService,
-  type FollowSummary,
   MarketplaceService,
   PersonaService,
   type ProfileCards,
   PublicProfilesService,
 } from "@/client"
 import { MEDIA_PX, useMediaUrl } from "../../api/base"
-import { qk, useFollowSummary, useMe, useMyProfile } from "../../api/me"
+import { qk, useFollowSummary, useMe } from "../../api/me"
 import { Ico } from "../../core/icons"
-import { Av, Blank, Circle, ErrorBlank, Hdr, Loading } from "../../core/kit"
+import { Av, Blank, Circle, Hdr, Loading } from "../../core/kit"
 import {
   closeLayer,
   openAlert,
@@ -30,35 +23,27 @@ import { type Route, useNav } from "../../core/nav"
 import { colorFor } from "../../core/util"
 import { openShare } from "../msgs/share"
 import { askThrough } from "../tiros/bump"
+import { EditMeScreen } from "./EditMe"
 import { FollowBtn } from "./Follows"
 import "./people.css"
-import { PostRow, ReplyItem, useChannels } from "./PostRow"
 import {
   BOARDS,
   type BoardId,
   boardSummary,
   cardsEmpty,
   errText,
-  fmtN,
   INSIGHT_GROUPS,
   OFFER_LISTS,
   openMutualDm,
   pk,
   profileLink,
-  putPublicProfile,
   refreshRelations,
   rememberHandle,
-  statusOf,
   useBlocks,
   useContactPeople,
   useHandleFor,
-  useMyCards,
-  useMyInsights,
-  useMyTags,
 } from "./people"
 import { TrustTags, trustKey, useTrust, verifySchool } from "./trust"
-
-type Tab = "posts" | "replies"
 
 /* once the cover has scrolled away the bar turns solid and shows the name (V9) */
 function onProfScroll(e: UIEvent<HTMLDivElement>) {
@@ -215,41 +200,13 @@ function Head({
   )
 }
 
-function FolCounts({
-  userId,
-  s,
-  name,
-  handle,
-}: {
-  userId: string
-  s?: FollowSummary
-  name: string
-  handle: string | null
-}) {
-  const nav = useNav()
-  const go = (which: "following" | "followers") =>
-    void nav.push({ n: "follows", id: userId, p: { which, name, handle } })
-  return (
-    <div className="fol">
-      <button type="button" className="press" onClick={() => go("following")}>
-        <b>{fmtN(s?.following_count ?? 0)}</b>
-        <span>关注</span>
-      </button>
-      <button type="button" className="press" onClick={() => go("followers")}>
-        <b>{fmtN(s?.followers_count ?? 0)}</b>
-        <span>粉丝</span>
-      </button>
-    </div>
-  )
-}
-
-/* 「Tiros 眼中的你 / ta」: AI-generated lines, two groups; pending ones only on my own page, dimmed */
 interface InsightLine {
   id: string
   category: string
   text: string
   pending?: boolean
 }
+/* 「Tiro 眼中的 ta」: AI-generated lines, two groups */
 function InsightsCard({
   own,
   items,
@@ -266,10 +223,7 @@ function InsightsCard({
   const inner = (
     <>
       <span className="sec-h">
-        <span className="pp-h">
-          {own ? "Tiro 眼中的你" : "Tiro 眼中的 ta"}
-          <span className="cap-note">AI 生成</span>
-        </span>
+        <span className="pp-h">{own ? "Tiro 眼中的你" : "Tiro 眼中的 ta"}</span>
         {own && pending ? (
           <span className="pp-pend">
             <i />有 {pending} 条待确认
@@ -455,345 +409,6 @@ function openBoard(cards: ProfileCards | null | undefined, board: BoardId) {
   })
 }
 
-function Tabs({
-  tab,
-  setTab,
-  replies,
-  lock,
-}: {
-  tab: Tab
-  setTab: (t: Tab) => void
-  replies: boolean
-  lock?: { open: boolean; onClick: () => void }
-}) {
-  if (!replies) return <div className="ptabs-rule" />
-  return (
-    <div className="ptabs" role="tablist">
-      <button
-        type="button"
-        role="tab"
-        className={tab === "posts" ? "on" : ""}
-        aria-selected={tab === "posts"}
-        onClick={() => setTab("posts")}
-      >
-        帖子
-      </button>
-      <span className="ptab-wrap">
-        <button
-          type="button"
-          role="tab"
-          className={tab === "replies" ? "on" : ""}
-          aria-selected={tab === "replies"}
-          onClick={() => setTab("replies")}
-        >
-          回复
-        </button>
-        {lock ? (
-          <button
-            type="button"
-            className={`lockbtn ${lock.open ? "open" : ""}`}
-            aria-label={
-              lock.open
-                ? "回复记录已公开，点按设为仅自己可见"
-                : "回复记录仅自己可见，点按公开"
-            }
-            onClick={lock.onClick}
-          >
-            <Ico n="lockk" />
-          </button>
-        ) : null}
-      </span>
-    </div>
-  )
-}
-
-function PostsList({
-  handle,
-  own,
-  avatarUrl,
-}: {
-  handle: string | null
-  own: boolean
-  avatarUrl: string | null
-}) {
-  const nav = useNav()
-  const channels = useChannels()
-  const q = useInfiniteQuery({
-    queryKey: pk.posts(handle ?? ""),
-    enabled: !!handle,
-    retry: false,
-    initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) =>
-      (
-        await ContentService.profilePosts({
-          path: { handle: String(handle) },
-          query: { limit: 20, cursor: pageParam },
-          throwOnError: true,
-        })
-      ).data,
-    getNextPageParam: (last) =>
-      last.length >= 20
-        ? (last[last.length - 1].cursor ?? last[last.length - 1].id)
-        : undefined,
-  })
-  if (!handle)
-    return (
-      <Blank>
-        {own ? "设置 Tiros 号后，你发的帖子会显示在这里" : "还没有帖子"}
-      </Blank>
-    )
-  if (q.isPending) return <Loading />
-  if (q.isError) {
-    if (own && statusOf(q.error) === 404)
-      return (
-        <Blank title="主页现在仅自己可见">
-          这一版里，主页设为仅自己可见时这里不显示帖子。
-          <button
-            type="button"
-            className="link"
-            onClick={() => void nav.push({ n: "privacy" })}
-          >
-            隐私设置
-          </button>
-        </Blank>
-      )
-    return <ErrorBlank error={q.error} retry={() => void q.refetch()} />
-  }
-  const posts = q.data.pages.flat()
-  if (!posts.length)
-    return own ? (
-      <Blank title="还没有发过帖子">
-        <button
-          type="button"
-          className="link"
-          onClick={() => void nav.push({ n: "compose" }, { up: true })}
-        >
-          发第一条
-        </button>
-      </Blank>
-    ) : (
-      <Blank>还没有帖子</Blank>
-    )
-  return (
-    <>
-      {posts.map((p) => (
-        <PostRow
-          key={p.id}
-          p={p}
-          avatarUrl={avatarUrl}
-          channels={channels.data}
-          self={own}
-        />
-      ))}
-      {q.hasNextPage ? (
-        <button
-          type="button"
-          className="more-row"
-          disabled={q.isFetchingNextPage}
-          onClick={() => void q.fetchNextPage()}
-        >
-          {q.isFetchingNextPage ? "正在加载…" : "加载更多"}
-        </button>
-      ) : null}
-    </>
-  )
-}
-
-function RepliesList({
-  handle,
-  own,
-  selfId,
-}: {
-  handle: string
-  own: boolean
-  selfId?: string
-}) {
-  const q = useQuery({
-    queryKey: pk.replies(handle),
-    retry: false,
-    queryFn: async () =>
-      (
-        await ContentService.profileReplies({
-          path: { handle },
-          query: { limit: 50 },
-          throwOnError: true,
-        })
-      ).data,
-  })
-  if (q.isPending) return <Loading />
-  if (q.isError) {
-    if (statusOf(q.error) === 404)
-      return (
-        <Blank title="回复记录未公开">
-          {own
-            ? "公开后，能访问你主页的人可以在这里看到你在帖子下的回复。"
-            : "对方没有公开回复记录。"}
-        </Blank>
-      )
-    return <ErrorBlank error={q.error} retry={() => void q.refetch()} />
-  }
-  if (!q.data.length) return <Blank>还没有回复</Blank>
-  return (
-    <div className="ri-list">
-      {q.data.map((c) => (
-        <ReplyItem key={c.id} c={c} selfId={selfId} />
-      ))}
-    </div>
-  )
-}
-
-/* ---------------- my page ---------------- */
-function MyProfile() {
-  const me = useMe()
-  const nav = useNav()
-  const qc = useQueryClient()
-  const prof = useMyProfile()
-  const tags = useMyTags()
-  const cards = useMyCards()
-  const ins = useMyInsights()
-  const sum = useFollowSummary(me.id)
-  const cover = useMediaUrl(prof.data?.cover_media_id, MEDIA_PX.cover)
-  const [tab, setTab] = useState<Tab>("posts")
-  const p = prof.data
-  const handle = p?.handle ?? null
-  const featured = tags.data
-    ? tags.data.featured.length
-      ? tags.data.featured
-      : tags.data.tags.slice(0, 3)
-    : []
-  const items: InsightLine[] = (ins.data?.items ?? []).map((i) => ({
-    id: i.id,
-    category: i.category,
-    text: i.text,
-    pending: i.status === "PENDING",
-  }))
-
-  const share = () => {
-    if (!handle) return toast("先在编辑资料里设置 Tiros 号")
-    openShare({
-      kind: "profile",
-      id: handle,
-      title: me.name,
-      sub: `@${handle}`,
-      link: profileLink(handle),
-    })
-  }
-  const setReplies = async (on: boolean) => {
-    if (!p) return
-    try {
-      const next = await putPublicProfile(p, { reply_history_visible: on })
-      qc.setQueryData(qk.myProfile, next)
-      void qc.invalidateQueries({ queryKey: pk.replies(p.handle) })
-      if (on && !next.reply_history_visible)
-        toast("主页仅自己可见时，回复记录不会公开")
-      else toast(on ? "回复记录已公开" : "回复记录仅自己可见")
-    } catch (e) {
-      void qc.invalidateQueries({ queryKey: qk.myProfile })
-      toast(errText(e))
-    }
-  }
-  const lock = p
-    ? {
-        open: p.reply_history_visible,
-        onClick: () => {
-          if (p.reply_history_visible) return void setReplies(false)
-          openAlert(
-            "公开回复记录？",
-            "能访问你主页的人，可以在「回复」里看到你在帖子下的回复。帖子下原本的评论不受影响。",
-            [
-              { label: "取消" },
-              {
-                label: "公开",
-                style: "primary",
-                onClick: () => void setReplies(true),
-              },
-            ],
-          )
-        },
-      }
-    : undefined
-
-  if (prof.isPending || !me.ready)
-    return (
-      <Shell name="">
-        <Loading />
-      </Shell>
-    )
-  return (
-    <Shell
-      name={me.name}
-      onMore={(el) =>
-        openMenu(el, [
-          {
-            icon: "qr",
-            label: "我的二维码",
-            onClick: () => void nav.push({ n: "qr" }),
-          },
-          { icon: "share", label: "分享", onClick: share },
-        ])
-      }
-    >
-      <Head
-        self
-        uid={me.id}
-        colorId={me.id}
-        cover={cover}
-        avatar={me.avatarUrl}
-        name={me.name}
-        handle={handle}
-        headline={p?.headline}
-        bio={p?.bio}
-        org={p?.institution}
-        orgs={(p as { orgs?: string[] } | undefined)?.orgs}
-        tags={featured}
-        acts={
-          <button
-            type="button"
-            className="btn line sm"
-            onClick={() => void nav.push({ n: "editme" })}
-          >
-            编辑资料
-          </button>
-        }
-      >
-        {p ? null : (
-          <p className="ph-bio">
-            还没有设置主页，别人暂时找不到你。{" "}
-            <button
-              type="button"
-              className="link"
-              onClick={() => void nav.push({ n: "editme" })}
-            >
-              去设置
-            </button>
-          </p>
-        )}
-        <FolCounts userId={me.id} s={sum.data} name={me.name} handle={handle} />
-        <InsightsCard
-          own
-          items={items}
-          pending={ins.data?.pending_count}
-          hint={ins.data?.hint}
-          onOpen={() => void nav.push({ n: "insights" })}
-        />
-        <Boards
-          cards={cards.data}
-          own
-          onOpen={(b) => void nav.push({ n: "cards", p: { board: b } })}
-        />
-      </Head>
-      <Tabs tab={tab} setTab={setTab} replies={!!handle} lock={lock} />
-      <div id="profbody">
-        {tab === "replies" && handle ? (
-          <RepliesList handle={handle} own selfId={me.id} />
-        ) : (
-          <PostsList handle={handle} own avatarUrl={me.avatarUrl} />
-        )}
-      </div>
-    </Shell>
-  )
-}
-
 /* ---------------- someone else's page ---------------- */
 function OtherProfile({
   handle: h0,
@@ -852,22 +467,19 @@ function OtherProfile({
   const [asking, setAsking] = useState(false)
   const avatar = useMediaUrl(prof.data?.avatar_media_id, MEDIA_PX.avatar)
   const cover = useMediaUrl(prof.data?.cover_media_id, MEDIA_PX.cover)
-  const [tab, setTab] = useState<Tab>("posts")
-
   const name =
     prof.data?.display_name ||
     page.data?.display_name ||
     page.data?.full_name ||
     blockedBy?.display_name ||
     (handle ? `@${handle}` : "")
-  const repliesOpen = !!prof.data?.reply_history_visible && !blocked
   const s = sum.data
 
   const block = () => {
     if (!userId) return
     openAlert(
       `屏蔽 ${name}？`,
-      "屏蔽后，对方无法查看你的主页和帖子，不能给你发消息、评论或关注你，你们之间的关注会解除。对方也不会出现在你的推荐、搜索和消息列表里。可以随时在 设置 › 隐私 › 屏蔽名单 中解除。",
+      "屏蔽后，对方看不到你的主页，不能给你发消息或关注你，你们之间的关注会解除。可以随时在 设置 › 隐私 › 屏蔽名单 中解除。",
       [
         { label: "取消" },
         {
@@ -1060,9 +672,6 @@ function OtherProfile({
         tags={blocked ? [] : tags}
         acts={acts}
       >
-        {blocked ? null : (
-          <FolCounts userId={userId} s={s} name={name} handle={handle} />
-        )}
         {!blocked && s?.follows_me ? (
           <p className="ph-fm">{s.i_follow ? "你们互相关注" : "关注了你"}</p>
         ) : null}
@@ -1077,20 +686,7 @@ function OtherProfile({
           />
         ) : null}
       </Head>
-      <Tabs tab={tab} setTab={setTab} replies={repliesOpen} />
-      <div id="profbody">
-        {blocked ? (
-          <Blank>你已屏蔽对方</Blank>
-        ) : tab === "replies" && repliesOpen && handle ? (
-          <RepliesList handle={handle} own={false} />
-        ) : (
-          <PostsList
-            handle={prof.data ? handle : null}
-            own={false}
-            avatarUrl={avatar}
-          />
-        )}
-      </div>
+      {blocked ? <Blank>你已屏蔽对方</Blank> : null}
     </Shell>
   )
 }
@@ -1103,12 +699,8 @@ export function PersonScreen({ r }: { r: Route }) {
     me.ready &&
     ((handle && handle === me.handle) || (userId && userId === me.id))
   )
-    return <MyProfile />
+    return <EditMeScreen />
   return (
     <OtherProfile key={`${handle}|${userId}`} handle={handle} userId={userId} />
   )
-}
-
-export function MeScreen() {
-  return <MyProfile />
 }

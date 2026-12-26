@@ -56,24 +56,20 @@
   color: var(--ink-2);
 }
 
-/* help: search results sit under the field, the hit's category under its title */
-.h-list .h-hit {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+/* 帮助: questions, one answer open at a time */
+.qa-i p {
+  margin: 0;
+  padding: 0 var(--gutter) 6px;
+  font-size: var(--t-body);
+  line-height: var(--t-body-lh);
+  color: var(--ink-2);
 }
-.h-list .h-hit small {
-  font-size: var(--t-cap);
-  color: var(--sub);
+.qa-i.on p:last-child {
+  padding-bottom: var(--s3);
 }
-.h-empty {
-  padding: var(--s5) 0;
+.qa-i .chev {
+  transition: transform var(--t-micro);
 }
-.help-scroll .search {
-  margin-bottom: var(--s2);
-}
-
-/* 重新查看新手引导 at the end of the help home */
-.help-scroll .glist.h-guide {
-  margin-top: var(--s6);
+.qa-i.on .chev {
+  transform: rotate(90deg);
 }

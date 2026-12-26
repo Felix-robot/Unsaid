@@ -2,6 +2,7 @@
 
 import datetime as dt
 import uuid
+from datetime import datetime
 from typing import Any
 
 import pytest
@@ -351,3 +352,30 @@ def test_next_thursday_is_next_week() -> None:
 def test_my_classmate_is_not_me() -> None:
     assert listen.unswap("陪你看牙", "想陪我同事林一去看牙", "林一") == "陪你看牙"
     assert listen.unswap("带你去球队", "想带我同学小满去球队", "小满") == "带你去球队"
+
+
+@pytest.mark.parametrize(
+    "asker, other, line, part",
+    [
+        ("明天中午吃个饭", "", "明天中午，一起吃饭。", "中午"),
+        ("明天吃个晚饭", "", "明天晚上", "晚上"),
+        ("今晚喝酒", "", "今天晚上，一起喝酒。", "晚上"),
+        ("后天早上去散步", "", "早上", "早上"),
+        ("明天吃饭", "明天中午可以", "明天中午，一起吃饭。", "中午"),
+        ("明天中午吃饭", "十二点半可以", "明天中午十二点半，一起吃饭。", None),
+        ("明天晚上七点看电影", "", "明天晚上七点，一起看电影。", None),
+        ("明天六点以后吃饭", "", "明天晚上六点，一起吃饭。", None),
+    ],
+)
+def test_an_hour_only_when_someone_named_it(asker: str, other: str, line: str, part: str | None) -> None:  # fmt: skip
+    now = datetime(2026, 12, 27, 10)
+    today = now.date()
+    a = rules.by_rules(asker, "meet", today)["take"]
+    b = [rules.clean({"kind": "yes"}, today)]
+    if other:
+        b += rules.by_rules(other, "meet", today, rules.find_days(asker, today))["take"]
+    got = match.bump("meet", a, b, now)
+    assert line in got["line"] and got.get("part") == part, got
+    assert (got["s"] is None) == (part is not None)
+    if part:
+        assert "点" not in got["line"]

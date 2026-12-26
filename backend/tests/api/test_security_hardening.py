@@ -979,7 +979,7 @@ def test_security_headers_and_gzip(client: TestClient) -> None:
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert (
         response.headers["permissions-policy"]
-        == "camera=(self), microphone=(), geolocation=()"
+        == "camera=(self), microphone=(self), geolocation=()"
     )
     assert "content-security-policy" not in response.headers
     big = client.get(f"{API}/openapi.json", headers={"Accept-Encoding": "gzip"})

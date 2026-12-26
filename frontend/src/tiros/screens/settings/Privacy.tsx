@@ -20,7 +20,7 @@ import {
   NRow,
   TRow,
 } from "../../core/kit"
-import { openAlert, openPicker, toast } from "../../core/layers"
+import { openAlert, openPicker, openSheet, toast } from "../../core/layers"
 import { useNav } from "../../core/nav"
 import {
   ensurePublishConsent,
@@ -119,7 +119,7 @@ export function PrivacyScreen() {
         {
           label: "去设置",
           style: "primary",
-          onClick: () => void nav.push({ n: "editme" }),
+          onClick: () => nav.push({ n: "editme" }),
         },
       ],
     )
@@ -238,7 +238,6 @@ export function PrivacyScreen() {
     <>
       <NavBar t="隐私" />
       <div className="scroll set-scroll">
-        <div className="cap">个人主页</div>
         <div className="glist set">
           <NRow
             t="谁可以查看我的主页"
@@ -258,56 +257,25 @@ export function PrivacyScreen() {
             onClick={() => void pickFollows()}
           />
           <TRow
-            t="公开主页回复记录"
-            sub={
-              pagePublic
-                ? "关闭时只有你能看到；帖子下的评论本身不受影响"
-                : "主页仅自己可见时，回复记录也只有你能看到"
-            }
-            on={pagePublic && !!p?.reply_history_visible}
-            disabled={!pagePublic}
-            onChange={(on) => void saveProfile({ reply_history_visible: on })}
-          />
-        </div>
-        <div className="cap">消息</div>
-        <div className="glist set">
-          <TRow
             t="发送已读回执"
-            sub="关闭后，别人看不到你是否已读；你也看不到别人的已读状态"
+            sub="关掉后，双方都看不到已读"
             on={v.read_receipts !== false}
             onChange={(on) => void setReceipts(on)}
           />
-        </div>
-        <div className="cap">协作</div>
-        <div className="glist set">
-          <TRow
-            t="接受陌生人的协作邀请"
-            sub="关闭后，只有和你在同一个群的人能邀请你"
-            on={v.invitation_scope === "ANYONE"}
-            onChange={(on) =>
-              void savePrivacy({
-                invitation_scope: on ? "ANYONE" : "SHARED_COMMUNITIES",
-              })
-            }
-          />
           <TRow
             t="出现在 Tiro 推荐中"
-            sub="不想被推荐给别人就关掉：关闭后，Tiro 不会把你推荐给任何人，你也不会出现在找人结果里"
+            sub={
+              groupTirosOff
+                ? "主页不公开或不许搜索时，本来就不会推荐你"
+                : "关掉后，Tiro 不会向别人提起你"
+            }
             on={v.tiros_recommendable}
             onChange={(on) => void setRecommend(on)}
           />
-        </div>
-        {groupTirosOff ? (
-          <p className="foot">
-            你的主页现在不公开或不允许搜索，群里 @Tiro 不会推荐你。
-          </p>
-        ) : null}
-        <div className="glist set">
           <NRow
-            icon="block"
             t="屏蔽名单"
             val={blocks.data?.length ? String(blocks.data.length) : ""}
-            onClick={() => void nav.push({ n: "blocked" })}
+            onClick={openBlocked}
           />
         </div>
       </div>
@@ -315,7 +283,16 @@ export function PrivacyScreen() {
   )
 }
 
-export function BlockedScreen() {
+function openBlocked() {
+  openSheet({
+    title: "屏蔽名单",
+    left: null,
+    right: { label: "完成" },
+    children: <Blocked />,
+  })
+}
+
+function Blocked() {
   const nav = useNav()
   const qc = useQueryClient()
   const blocks = useBlocks()
@@ -335,56 +312,50 @@ export function BlockedScreen() {
   const list = blocks.data ?? []
   return (
     <>
-      <NavBar t="屏蔽名单" />
-      <div className="scroll set-scroll">
-        {blocks.isPending ? (
-          <Loading />
-        ) : blocks.isError ? (
-          <ErrorBlank
-            error={blocks.error}
-            retry={() => void blocks.refetch()}
-          />
-        ) : list.length ? (
-          <div className="glist set">
-            {list.map((b) => {
-              const name =
-                b.display_name || (b.handle ? `@${b.handle}` : "Tiros 用户")
-              return (
-                <div className="row" key={b.user_id}>
-                  <button
-                    type="button"
-                    className="pcell press"
-                    onClick={() =>
-                      void nav.push(
-                        b.handle
-                          ? { n: "person", id: b.handle }
-                          : { n: "person", p: { userId: b.user_id } },
-                      )
-                    }
-                  >
-                    <Av name={name} id={b.user_id} cls="sm" />
-                    <span className="nm">
-                      <b>{name}</b>
-                      <small>{b.handle ? `@${b.handle}` : "未公开主页"}</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn line sm"
-                    onClick={() => void unblock(b.user_id)}
-                  >
-                    解除
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-          <Blank title="没有屏蔽任何人">
-            屏蔽后，对方看不到你的主页和帖子，也不能给你发消息或关注你。
-          </Blank>
-        )}
-      </div>
+      {blocks.isPending ? (
+        <Loading />
+      ) : blocks.isError ? (
+        <ErrorBlank error={blocks.error} retry={() => void blocks.refetch()} />
+      ) : list.length ? (
+        <div className="glist set">
+          {list.map((b) => {
+            const name =
+              b.display_name || (b.handle ? `@${b.handle}` : "Tiros 用户")
+            return (
+              <div className="row" key={b.user_id}>
+                <button
+                  type="button"
+                  className="pcell press"
+                  onClick={() =>
+                    void nav.push(
+                      b.handle
+                        ? { n: "person", id: b.handle }
+                        : { n: "person", p: { userId: b.user_id } },
+                    )
+                  }
+                >
+                  <Av name={name} id={b.user_id} cls="sm" />
+                  <span className="nm">
+                    <b>{name}</b>
+                    <small>{b.handle ? `@${b.handle}` : "未公开主页"}</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn line sm"
+                  onClick={() => void unblock(b.user_id)}
+                >
+                  解除
+                </button>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <Blank title="没有屏蔽任何人">
+          屏蔽后，对方看不到你的主页，也不能给你发消息或关注你。
+        </Blank>
+      )}
     </>
   )
 }

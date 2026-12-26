@@ -324,16 +324,13 @@ class OpenAIProvider:
                     "个人主页三板块和标签只能通过 propose_profile_patch 预填，用户保存后才生效。"
                     "当用户用一段话做自我介绍、描述自己在做什么/擅长什么/在找什么人或资源/能提供什么帮助，"
                     "或要求生成/更新名片时，必须立即调用 propose_profile_patch，一次性提取："
-                    "headline（不超过30字的一句话身份与方向）、bio（精炼自然的个人与供需简介）、"
-                    "skills（技能列表）、location（用户说了所在城市才填）、tags（3到8个不超过12字的核心技能/领域/供需标签，方便别人搜到）、"
-                    "以及 cards 三板块——优先用自然、贴近用户原意的中文描述分别填入："
-                    "doing.summary（<=300字，正在做什么与擅长方向）、"
-                    "help_wanted.note（<=300字，正在寻找什么人/资源/帮助）、"
-                    "can_offer.summary（<=300字，能给社群提供什么帮助或资源）；"
-                    "只有在用户明确提到对应分类/项目链接时才顺带填 status/project/progress/role/options/projects，"
-                    "不要硬套刻板分类。bio 里保留用户说的学校、专业、年级或工作单位。"
-                    "提交后用简短温暖的话提示用户点下方按钮确认生成名片，"
-                    "并说确认后还会问几个点选题把名片补全。"
+                    "headline（一句话身份与方向，不超过 30 字）、"
+                    "bio（headline 里没有的才写，不超过 40 字，没有就不填）、"
+                    "skills（技能列表）、location（用户说了所在城市才填）、tags（3 到 5 个，方便别人搜到的技能或领域，每个不超过 8 字）、"
+                    "以及 cards：doing.summary 正在做什么、help_wanted.note 在找什么、can_offer.summary 能帮什么，"
+                    "各一句，不超过 30 字，用户没说到的那栏不填。"
+                    "同一件事只在一栏里写一次。只用用户说过的内容，照原话写短，不补经历、项目、目的，不写客气话（例如「有问题可以找我聊」）。"
+                    "status/project/progress/role/options/projects 用户没明说就不填。用户说过学校、专业、年级或工作单位的，写进 headline 或 bio。"
                 ),
             },
             *messages,

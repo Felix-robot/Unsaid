@@ -355,9 +355,7 @@ export function useChatList() {
     media: summaryById.get(c.id)?.peer_avatar_media_id ?? null,
     unread: (summaryById.get(c.id)?.unread_count ?? 1) > 0,
   }))
-  const total =
-    rows.reduce((t, r) => t + r.badge, 0) +
-    invitations.filter((v) => v.unread).length
+  const total = rows.reduce((t, r) => t + r.badge, 0)
   return {
     rows,
     invitations,
@@ -373,7 +371,7 @@ export function useChatList() {
   }
 }
 
-/** the 消息 tab badge: unread across groups, direct and matching chats, plus open collaboration invitations */
+/** the 消息 tab badge: unread across groups, direct and matching chats */
 export function useMsgsUnread(): number {
   return useChatList().total
 }

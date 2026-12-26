@@ -27,6 +27,6 @@ with Session(engine) as session:
     crud.create_user(session=session, user_create=UserCreate(email=MAIL, password=PASSWORD, full_name="主持人"))
 form = urllib.parse.urlencode({"username": MAIL, "password": PASSWORD}).encode()
 token = call("/login/access-token", form, kind="application/x-www-form-urlencoded")["access_token"]
-room = call("/communities", json.dumps({"name": "碰一下"}).encode(), token)["id"]
+room = call("/communities", json.dumps({"name": "Tiros"}).encode(), token)["id"]
 print("STAGE_CODES=" + call(f"/communities/{room}/invite-code", token=token)["code"])
 print("主持人", MAIL, PASSWORD)

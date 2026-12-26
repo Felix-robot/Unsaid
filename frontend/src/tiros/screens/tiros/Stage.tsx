@@ -3,13 +3,22 @@
    is counted or named; someone waiting for an answer, or told no, is not here in any form.
    The host (signed in on this computer) switches it for every screen; the keys 1 and 2, or ?view=booth|show, switch
    only this one, for a projector nobody signed in on. */
+import "../../auth/night.css"
 import "./stage.css"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { API_BASE, authFetch } from "../../api/base"
+import flower from "../../assets/wool/flower_bloom.webp"
+import ground from "../../assets/wool/horizon_closeup.webp"
+import far from "../../assets/wool/planet_ahe.webp"
+import side from "../../assets/wool/planet_aqing.webp"
+import near from "../../assets/wool/planet_mom.webp"
+import friend from "../../assets/wool/tiro_mom.webp"
+import tiro from "../../assets/wool/tiro_own.webp"
 import { AgentBot, parseLook } from "../../core/bot"
 import { TirosSurface } from "../../core/surface"
 import { QrSvg } from "../msgs/qr"
+import { feltTiro, isMom } from "../world/skin"
 
 type View = "booth" | "show"
 type Phase = View | "after"
@@ -29,6 +38,8 @@ interface Room {
   names: string[]
   met: number
   hearts: number
+  /** 碰心意 is on; put away: no third number, no rounds to run by hand */
+  asks?: boolean
   pairs: Pair[]
 }
 
@@ -41,10 +52,12 @@ function Host({
   code,
   view,
   closes,
+  asks,
 }: {
   code: string
   view: Phase
   closes: string | null
+  asks: boolean
 }) {
   const [said, setSaid] = useState("")
   const [busy, setBusy] = useState(false)
@@ -86,7 +99,7 @@ function Host({
       >
         {view === "booth" ? "切到路演" : "回到摆摊"}
       </button>
-      {closes ? (
+      {!asks ? null : closes ? (
         <button
           type="button"
           disabled={busy}
@@ -114,7 +127,7 @@ function Host({
           {busy ? "正在问" : "现在问一轮"}
         </button>
       )}
-      {view === "show" ? (
+      {asks && view === "show" ? (
         <button
           type="button"
           disabled={busy}
@@ -124,6 +137,26 @@ function Host({
         </button>
       ) : null}
       {said ? <span>{said}</span> : null}
+    </div>
+  )
+}
+
+/** the night behind both views; everything readable stays clear of the planets */
+function Backdrop() {
+  return (
+    <div className="stg-sky" aria-hidden="true">
+      <div className="wo-stars" />
+      <span className="stg-near">
+        <img src={near} alt="" />
+        <img className="on" src={friend} alt="" />
+      </span>
+      <img className="stg-far" src={far} alt="" />
+      <img className="stg-side" src={side} alt="" />
+      <div className="stg-land">
+        <img className="stg-flower" src={flower} alt="" />
+        <img className="stg-tiro" src={tiro} alt="" />
+        <img className="stg-ground" src={ground} alt="" />
+      </div>
     </div>
   )
 }
@@ -141,11 +174,16 @@ function Meeting({ pairs }: { pairs: Pair[] }) {
   }, [newest, pairs.length])
   const p = pairs[at % pairs.length]
   if (!p) return null
+  const felt = isMom(p.a) || isMom(p.b)
   return (
     <div key={p.id} className="stg-pair">
       {[p.a, p.b].map((n, i) => (
         <span key={i === 0 ? "a" : "b"} className={i ? "r" : "l"}>
-          <AgentBot look={parseLook(p.looks[i])} size={200} live />
+          {felt ? (
+            <img className="felt" src={feltTiro(n)} alt="" />
+          ) : (
+            <AgentBot look={parseLook(p.looks[i])} size={200} live />
+          )}
           <b>{n}</b>
         </span>
       ))}
@@ -183,6 +221,7 @@ export function StagePage({ code }: { code: string }) {
   if (!d)
     return (
       <TirosSurface wide>
+        <Backdrop />
         <div className="stg stg-empty">
           {q.error?.message === "404" ? "这个群没有打开大屏" : "正在打开"}
         </div>
@@ -192,6 +231,7 @@ export function StagePage({ code }: { code: string }) {
   const link = `${window.location.origin}/join/${d.code}`
   return (
     <TirosSurface wide>
+      <Backdrop />
       {view === "booth" ? (
         <div className="stg">
           <section className="stg-l">
@@ -213,11 +253,7 @@ export function StagePage({ code }: { code: string }) {
             {d.pairs.length ? (
               <Meeting pairs={d.pairs} />
             ) : (
-              <p className="stg-idle">
-                跟自己的 Tiro 说实话。
-                <br />
-                它只带走你点过头的。
-              </p>
+              <p className="stg-idle">想找谁，跟自己的 Tiro 说一句</p>
             )}
             <p className="stg-names">{d.names.join("　")}</p>
           </section>
@@ -237,17 +273,21 @@ export function StagePage({ code }: { code: string }) {
             <p>
               <b>{d.met}</b>次，两边都点了头
             </p>
-            <p>
-              <b>{d.hearts}</b>对，都想散场后继续联系
-            </p>
+            {d.asks === false ? null : (
+              <p>
+                <b>{d.hearts}</b>对，都想散场后继续联系
+              </p>
+            )}
           </div>
           {d.pairs.length ? <Meeting pairs={d.pairs} /> : null}
-          <p className="stg-how">
-            只算两边都说好的。谁在等、谁没答应，这里不显示。
-          </p>
         </div>
       )}
-      <Host code={code} view={d.phase} closes={d.closes} />
+      <Host
+        code={code}
+        view={d.phase}
+        closes={d.closes}
+        asks={d.asks !== false}
+      />
     </TirosSurface>
   )
 }

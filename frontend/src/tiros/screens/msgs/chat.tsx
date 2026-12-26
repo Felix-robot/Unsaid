@@ -55,6 +55,7 @@ import {
 import { type MenuItem, openMenu, toast } from "../../core/layers"
 import { reduce } from "../../core/motion"
 import { type Nav, type Route, routeKey, useNav } from "../../core/nav"
+import { useRise } from "../../core/rise"
 import {
   clientId,
   dayLabel,
@@ -75,6 +76,7 @@ import {
 } from "../../stickers/StickerView"
 import { ContactAct } from "../tiros/found"
 import { personRoute } from "../tiros/person"
+import { setWorld } from "../world/state"
 import {
   chatKey,
   connChatQuery,
@@ -400,6 +402,7 @@ function useChatScroll(
   count: number,
   lastMine: boolean,
   firstId: string | undefined,
+  ready: boolean,
 ) {
   const nav = useNav()
   const ref = useRef<HTMLDivElement>(null)
@@ -411,6 +414,7 @@ function useChatScroll(
   })
   const [jump, setJump] = useState(false)
   const key = routeKey(route)
+  useRise(ref, key, ready)
   /* closed (not just covered by another page): next time it opens at the latest message again */
   useEffect(
     () => () => {
@@ -428,11 +432,7 @@ function useChatScroll(
     } else if (p.first && firstId !== p.first && added > 0) {
       sc.scrollTop += sc.scrollHeight - p.height
     } else if (added > 0) {
-      if (near.current || lastMine)
-        sc.scrollTo({
-          top: sc.scrollHeight,
-          behavior: reduce() ? "auto" : "smooth",
-        })
+      if (near.current || lastMine) sc.scrollTop = sc.scrollHeight
       else setJump(true)
     }
     prev.current = { count, first: firstId, height: sc.scrollHeight }
@@ -785,15 +785,9 @@ function Line({
   const avatar = !first ? (
     <span className="m-av gap" aria-hidden="true" />
   ) : out ? (
-    <button
-      type="button"
-      className="m-av"
-      aria-label="我的资料"
-      tabIndex={-1}
-      onClick={() => void nav.push({ n: "me" })}
-    >
+    <span className="m-av" aria-hidden="true">
       <Av name={me.name} self src={me.avatarUrl} cls="sm" />
-    </button>
+    </span>
   ) : (
     <button
       type="button"
@@ -836,9 +830,7 @@ function TiroLine({ children }: { children: ReactNode }) {
         <TiroAv />
       </span>
       <div className="m-col">
-        <div className="snd-above">
-          Tiro<span className="ai-tag">AI 生成</span>
-        </div>
+        <div className="snd-above">Tiro</div>
         <div className="msg tiros">{children}</div>
       </div>
     </div>
@@ -893,9 +885,7 @@ function TirosCard({
         </span>
       </span>
       <div className="m-col">
-        <div className="snd-above">
-          Tiro<span className="ai-tag">AI 生成</span>
-        </div>
+        <div className="snd-above">Tiro</div>
         <div className="msg tiros">
           {!r ? (
             <span className="dots">
@@ -1429,6 +1419,7 @@ function GroupChat({ r }: { r: Route }) {
     msgs.length,
     !!last && last.sender === me.id,
     msgs[0]?.id,
+    !!q.data,
   )
 
   const post = async (
@@ -1449,7 +1440,7 @@ function GroupChat({ r }: { r: Route }) {
       },
     })
     const m = res.data
-    summaryToast(res.headers, () => void nav.push({ n: "plan" }))
+    summaryToast(res.headers)
     qc.setQueryData<Page<MessagePublic>>(K.roomMsgs(roomId), (old) =>
       mergeNewer(old, [m], false),
     )
@@ -1852,6 +1843,7 @@ function DmChat({ r }: { r: Route }) {
     msgs.length,
     !!last && last.sender === me.id,
     msgs[0]?.id,
+    !!q.data,
   )
 
   const post = async (
@@ -2037,22 +2029,36 @@ function DmChat({ r }: { r: Route }) {
               <span>这个对话已关闭，不能再发消息</span>
             </div>
           ) : (
-            <Composer
-              placeholder="消息"
-              plusLabel="更多功能"
-              onPlus={(el) => attachMenu(el, (f) => startFile(f))}
-              onSend={send}
-              panel={(c) => (
-                <StickerPanel onSend={sendSticker} onEmoji={c.insert} />
-              )}
-              replyTo={
-                reply
-                  ? `引用 ${reply.name}：${reply.text.replace(/\s+/g, " ").slice(0, 40)}`
-                  : undefined
-              }
-              onClearReply={() => setReply(null)}
-              disabled={!q.data}
-            />
+            <>
+              {peer ? (
+                <button
+                  type="button"
+                  className="carry press"
+                  onClick={() => {
+                    setWorld({ say: { id: peer, name: title } })
+                    nav.switchTab("tiros")
+                  }}
+                >
+                  让 Tiro 帮我带话
+                </button>
+              ) : null}
+              <Composer
+                placeholder="消息"
+                plusLabel="更多功能"
+                onPlus={(el) => attachMenu(el, (f) => startFile(f))}
+                onSend={send}
+                panel={(c) => (
+                  <StickerPanel onSend={sendSticker} onEmoji={c.insert} />
+                )}
+                replyTo={
+                  reply
+                    ? `引用 ${reply.name}：${reply.text.replace(/\s+/g, " ").slice(0, 40)}`
+                    : undefined
+                }
+                onClearReply={() => setReply(null)}
+                disabled={!q.data}
+              />
+            </>
           )}
         </div>
       }
@@ -2157,6 +2163,7 @@ function ConnChat({ r }: { r: Route }) {
     msgs.length,
     !!last && last.sender === me.id,
     msgs[0]?.id,
+    !!q.data,
   )
 
   const refreshAll = () => {

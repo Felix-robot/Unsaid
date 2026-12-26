@@ -16,6 +16,7 @@ from app.agent.communication import (
 from app.agent.memory import propose_memory
 from app.agent.memory_voice import MEMORY_RULES, confirmed, noise, same, text_of
 from app.agent.models import (
+    AgentMessage,
     DemandRequest,
     MatchCandidate,
     MatchRun,
@@ -53,6 +54,7 @@ from app.agent.schemas import (
 )
 from app.agent.sensitive import sensitive_kind
 from app.agent.set_aside import in_use
+from app.agent.short_card import short_card
 from app.community.policy import active_membership_for
 from app.marketplace.schemas import OfferCreate
 from app.marketplace.service import (
@@ -175,7 +177,7 @@ def _my_public_page(session: Session, user_id: uuid.UUID) -> dict[str, Any] | No
     }
 
 
-PREFILL_HINT = "根据你和 Tiro 的对话预填了内容，保存后才会生效"
+PREFILL_HINT = "名片写好了，看一眼，没问题就点确认。"
 SENSITIVE_DROPPED_SUMMARY = (
     "这条内容含有敏感个人信息（证件号、银行卡号、电话、健康、宗教、性取向、"
     "政治面貌或详细住址），按规定不保存。不要再提议保存这类信息。"
@@ -207,6 +209,21 @@ def drop_if_sensitive(
     )
 
 
+def _said_here(context: ToolContext) -> str:
+    """What they said themselves in this talk, newest first."""
+
+    rows = context.session.exec(
+        select(AgentMessage.content)
+        .where(
+            AgentMessage.session_id == context.agent_session_id,
+            AgentMessage.role == "user",
+        )
+        .order_by(col(AgentMessage.seq).desc())
+        .limit(12)
+    ).all()
+    return "\n".join(rows)
+
+
 class ProposeProfilePatchTool(AgentTool[ProfilePatchArgs]):
     name = "propose_profile_patch"
     description = "提出个人画像修改建议；只创建待用户确认的建议，不直接改画像。"
@@ -233,6 +250,15 @@ class ProposeProfilePatchTool(AgentTool[ProfilePatchArgs]):
                 data={},
                 model_visible_summary=f"预填内容不符合规则，请修正后重试：{exc}"[:800],
                 retryable=True,
+            )
+        patch = short_card(patch, _said_here(context))
+        if not patch:
+            return ToolResult(
+                ok=False,
+                code="PROFILE_PATCH_EMPTY",
+                data={},
+                model_visible_summary="用户还没说过可以写进名片的内容。只问一句：想在名片上写什么。",
+                retryable=False,
             )
         proposal = MemoryProposal(
             owner_id=context.user_id,

@@ -16,13 +16,11 @@
   inset: 0;
   display: grid;
   grid-template-columns: minmax(300px, 34vw) 1fr;
-  background: #f7f7f5;
-  color: #1b1c22;
+  color: #fff6e6;
   overflow: auto;
 }
 .stg-l {
   padding: 5vh 3vw;
-  background: #fff;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -43,7 +41,7 @@
 .stg-how {
   margin: 0;
   font-size: 18px;
-  color: #6b6d76;
+  color: #d5dce9;
 }
 .stg-n {
   margin: 10px 0 0;
@@ -51,12 +49,13 @@
 }
 .stg-n b {
   font-size: 44px;
+  color: #ffe2b0;
 }
 .stg-names {
   margin: 0;
   font-size: 18px;
   line-height: 1.8;
-  color: #44464f;
+  color: #e4e9f4;
 }
 .stg-r {
   display: flex;
@@ -160,12 +159,12 @@
   flex-direction: column;
   align-items: center;
   font-size: 24px;
-  color: #44464f;
+  color: #e4e9f4;
 }
 .stg-nums b {
   font-size: clamp(72px, 9vw, 132px);
   line-height: 1.1;
-  color: #1b1c22;
+  color: #ffe2b0;
   font-variant-numeric: tabular-nums;
 }
 .stg-host {
@@ -176,7 +175,7 @@
   align-items: center;
   gap: 10px;
   font-size: 14px;
-  color: #6b6d76;
+  color: #d5dce9;
   opacity: 0.35;
 }
 .stg-host:hover,
@@ -185,9 +184,97 @@
 }
 .stg-host button {
   padding: 8px 14px;
-  border: 1px solid #d5d6db;
+  border: 1px solid rgb(222 230 246 / 0.3);
   border-radius: 10px;
-  background: #fff;
-  color: #1b1c22;
+  background: rgb(24 29 48 / 0.92);
+  color: #f4efe6;
   font-size: 14px;
+}
+
+/* the code stays dark on white: phones read it from the back of the room */
+.stg-qr,
+.stg-mini {
+  box-sizing: content-box;
+  padding: 6px;
+  color: #10152b;
+  background: #fff;
+  border-radius: 20px;
+}
+.stg-mini {
+  padding: 3px;
+  border-radius: 12px;
+}
+.stg-l .stg-qr {
+  max-width: calc(100% - 12px);
+}
+.stg-pair .felt {
+  width: 200px;
+}
+/* ---------- the night behind it ---------- */
+.stg-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#0c1022, #171c31 60%, #10152b);
+}
+.stg-sky img {
+  display: block;
+}
+.stg-near,
+.stg-far,
+.stg-side {
+  position: absolute;
+  opacity: 0.8;
+}
+.stg-near {
+  right: 4vw;
+  top: 24vh;
+  width: 9vw;
+}
+.stg-near img {
+  width: 100%;
+}
+.stg-near .on {
+  position: absolute;
+  width: 44%;
+  left: 28%;
+  top: -30%;
+}
+.stg-far {
+  left: 36vw;
+  top: 5vh;
+  width: 3.4vw;
+}
+.stg-side {
+  left: -5vw;
+  bottom: 21vh;
+  width: 11vw;
+  opacity: 0.55;
+}
+.stg-land {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 17vh;
+}
+.stg-ground {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 21vw;
+  filter: brightness(0.62);
+}
+.stg-tiro {
+  position: absolute;
+  z-index: 1;
+  right: 13vw;
+  bottom: calc(100% - 4.4vw);
+  width: 6vw;
+}
+.stg-flower {
+  position: absolute;
+  right: 9vw;
+  bottom: calc(100% - 4.4vw);
+  width: 5vw;
 }

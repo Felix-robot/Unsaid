@@ -1,4 +1,4 @@
-/* Screen stack and tabs (V9 navigation): four root tabs; pages push from the right, `up` pages rise from the
+/* Screen stack and tabs (V9 navigation): two root tabs, and never more than three pages deep (MAX_PUSHED); pages push from the right, `up` pages rise from the
    bottom, `fade` pages fade in. The top page is shown; the pages under it and the other tabs' roots stay
    mounted but hidden, so back and tab switches show them at once. A new page first slides in empty and its
    content fills in right after (a transition), so a tap moves the screen within a frame or two.
@@ -20,10 +20,17 @@ import {
 } from "react"
 import { anim, reduce, sleep } from "./motion"
 
-export type Tab = "tiros" | "feed" | "msgs" | "mine"
-export const ROOTS: Tab[] = ["tiros", "feed", "msgs", "mine"]
+export type Tab = "tiros" | "msgs"
+export const ROOTS: Tab[] = ["tiros", "msgs"]
+/** pages above a root page: with the root itself that is three levels. A page opened from the third level takes
+    its place, so back always reaches the root in two taps */
+const MAX_PUSHED = 2
 /** tab ids that were renamed: a tab id saved before the change (update reload, deep links) still lands right */
-const TAB_ALIASES: Record<string, Tab> = { contacts: "mine" }
+const TAB_ALIASES: Record<string, Tab> = {
+  contacts: "tiros",
+  mine: "tiros",
+  feed: "tiros",
+}
 /** a saved or linked tab id → a current tab, or undefined when it is not one */
 export function asTab(t: unknown): Tab | undefined {
   if (typeof t !== "string") return undefined
@@ -330,6 +337,10 @@ export class Nav {
   async push(r: Route, o: PushOpts = {}) {
     if (missing(r.n) && !(await loadScreens())) return
     if (this.busy) return this.later(() => void this.push(r, o))
+    /* a conversation opened from inside another page always sits right under 消息, wherever it was opened */
+    if (r.n === "chat" && this.snap.stack.length)
+      return this.switchTab("msgs", r)
+    if (this.snap.stack.length >= MAX_PUSHED) return this.replace(r)
     this.busy = true
     this.shield(true)
     try {
@@ -445,7 +456,7 @@ export class Nav {
     return this.pop(this.snap.stack.length)
   }
 
-  /** navigation from the drawer or after finishing a flow: the page beneath is swapped in place, no slide */
+  /** after finishing a flow: the page beneath is swapped in place, no slide */
   jump(r: Route, keepLayer = false) {
     if (missing(r.n)) {
       void loadScreens().then((ok) => ok && this.jump(r, keepLayer))
@@ -468,6 +479,7 @@ export class Nav {
       return
     }
     if (!this.snap.stack.length) return this.jump(r)
+    if (r.n === "chat") return this.switchTab("msgs", r)
     this.closeLayer(true)
     const ent: Entry = { uid: ++this.seq, r, root: false }
     this.set({
@@ -504,6 +516,9 @@ export class Nav {
       return
     }
     const kept = this.take(`root:${t}`)
+    /* a push left it 110 px to the left, where a back would have slid it home from: there is no back here */
+    const el = kept && this.els.get(kept.uid)
+    if (el) el.style.transform = ""
     const root: Entry = kept ?? {
       uid: ++this.seq,
       r: { n: t },

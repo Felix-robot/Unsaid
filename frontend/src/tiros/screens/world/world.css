@@ -1,0 +1,506 @@
+/* The world behind Tiro and 消息. The same night in light and dark mode. */
+.world {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #10152b;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    filter 0.35s var(--ease-out),
+    transform 0.45s var(--ease-out);
+}
+/* the conversation is in front: only light and colour are left of it */
+.world.soft {
+  filter: blur(12px) brightness(0.55) saturate(0.85);
+  /* past the edges, where the blur would let the page through */
+  transform: scale(1.12);
+}
+.world canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.w-safe {
+  position: absolute;
+  top: var(--ti);
+  height: var(--bi);
+  width: 0;
+}
+/* the canvas takes the touches; these are for the guide, keyboards and screen readers */
+.w-spot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.w-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.w-note {
+  position: absolute;
+  width: 280px;
+  padding: 13px 16px 6px;
+  color: #f4efe6;
+  background: rgb(24 29 48 / 0.92);
+  border: 1px solid rgb(240 207 160 / 0.3);
+  border-radius: 18px;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 0.42);
+  animation: w-in 0.22s var(--ease-out);
+}
+.w-note small {
+  font-size: 13px;
+  color: #aeb8d0;
+}
+.w-note p {
+  margin: 2px 0;
+  font-size: 16px;
+  line-height: 25px;
+  overflow-wrap: anywhere;
+}
+.w-note .bio {
+  font-size: 14px;
+  line-height: 21px;
+  color: #d5dce9;
+}
+.w-note div {
+  display: flex;
+  justify-content: space-between;
+}
+.w-note button {
+  min-height: 44px;
+  padding: 0 6px;
+  font-size: 15px;
+  color: #aeb8d0;
+}
+.w-note .main {
+  font-weight: 600;
+  color: #ffdca6;
+}
+@keyframes w-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- the pages in front of it ---------- */
+#stage {
+  pointer-events: none;
+}
+#stage > * {
+  pointer-events: auto;
+}
+#stage > .sky-scr,
+#stage > .map-scr {
+  background: none;
+  pointer-events: none;
+}
+.screen.sky-scr::after,
+.screen.map-scr::after {
+  display: none;
+}
+.sky-scr,
+.map-scr {
+  --ink: #fbf5e2;
+  --ink-2: #dce6ff;
+  --sub: #b4c4f4;
+  --line: rgb(180 196 244 / 0.22);
+  --line-2: rgb(180 196 244 / 0.42);
+  --acc: #f0cfa0;
+  --acc-text: #f0cfa0;
+  color: var(--ink);
+}
+.sky-scr .hdr::before,
+.map-scr .hdr::before,
+.sky-scr .dock::before {
+  display: none;
+}
+.sky-scr .hdr .glass,
+.map-scr .hdr .glass {
+  --lg-glass: rgb(30 36 58 / 0.72);
+  --lg-edge: rgb(222 230 246 / 0.18);
+  color: var(--ink);
+}
+.sky-scr .hdr > *,
+.sky-scr .dock > *,
+.map-scr .hdr > * {
+  pointer-events: auto;
+}
+.sky-scr .hdr .mid-chip {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.sky-scr .hdr .mid-chip > * {
+  pointer-events: auto;
+}
+.sky-scr .dock .inbox {
+  --ink: #f4efe6;
+  --sub: #aab4cc;
+  --fill-2: rgb(240 207 160 / 0.16);
+  --acc: #f0cfa0;
+  --on-acc: #2a2030;
+  --lg-glass: rgb(24 29 48 / 0.92);
+  --lg-edge: rgb(222 230 246 / 0.2);
+  color: var(--ink);
+}
+.map-scr {
+  --bg: #10152b;
+  --surface: #1d2338;
+  --fill: rgb(180 196 244 / 0.1);
+  --fill-2: rgb(180 196 244 / 0.16);
+}
+.map-scr > .scroll {
+  pointer-events: auto;
+  background: rgb(12 16 32 / 0.5);
+}
+.map-scr > .scroll[hidden] {
+  display: none;
+}
+.map-scr .crow {
+  background: none;
+}
+.sky-scr .dock .plusbtn {
+  --lg-glass: rgb(24 29 48 / 0.92);
+  color: #f4efe6;
+}
+/* the conversation */
+.sky-scr > .scroll {
+  padding-top: calc(var(--ti) + 60px);
+  padding-bottom: 190px;
+  pointer-events: auto;
+  background: rgb(12 16 32 / 0.5);
+  animation: w-in 0.25s var(--ease-out);
+  -webkit-mask: linear-gradient(
+    transparent calc(var(--ti) + 30px),
+    #000 calc(var(--ti) + 64px)
+  );
+  mask: linear-gradient(
+    transparent calc(var(--ti) + 30px),
+    #000 calc(var(--ti) + 64px)
+  );
+}
+.sky-scr .feed {
+  min-height: 100%;
+  justify-content: flex-end;
+}
+.sky-scr .scroll[hidden] {
+  display: none;
+}
+.sky-scr .t-text {
+  color: var(--ink);
+}
+.sky-scr .me-text {
+  color: #fff;
+  background: rgb(82 108 172 / 0.92);
+  box-shadow: none;
+}
+.sky-scr .chip.glass {
+  --lg-glass: rgb(30 36 58 / 0.94);
+  --lg-edge: rgb(222 230 246 / 0.18);
+  color: var(--ink);
+}
+.sky-scr .chips[hidden] {
+  display: none;
+}
+/* what Tiro asks is part of the talk: words, a small line, one or two words to tap. No box around it. */
+.sky-scr .pa-quiz {
+  --surface: rgb(180 196 244 / 0.1);
+  --fill: rgb(180 196 244 / 0.1);
+  --fill-2: rgb(180 196 244 / 0.18);
+  --acc-soft: rgb(240 207 160 / 0.16);
+  --acc-line: rgb(240 207 160 / 0.6);
+  align-self: stretch;
+  max-width: none;
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sky-scr .pa-quiz .row2 {
+  justify-content: flex-start;
+  gap: 28px;
+}
+.sky-scr .pa-quiz .btn {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--sub);
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.sky-scr .pa-quiz .btn:is(.primary, .tinted) {
+  font-weight: 600;
+  color: var(--acc);
+}
+/* one full sentence over the input when something waits */
+.peek {
+  align-self: center;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 18px;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: left;
+  color: #2a2030;
+  background: #f0cfa0;
+  border-radius: 20px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  animation: w-in 0.25s var(--ease-out);
+}
+.offer {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 9px 18px;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: left;
+  color: #2a2030;
+  background: #f0cfa0;
+  border-radius: 20px;
+}
+.offer:disabled {
+  opacity: 0.7;
+}
+/* what would be asked, before it is */
+.pa-quiz .plan-t {
+  margin: 0;
+  font-size: 16px;
+  line-height: 25px;
+}
+.pa-quiz .plan-l {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  font-size: 16px;
+  line-height: 23px;
+  border-top: 1px solid var(--line);
+}
+.plan-l small {
+  flex: none;
+  font-size: 13px;
+  color: var(--sub);
+}
+.plan-l[aria-pressed="false"] span {
+  color: var(--sub);
+  text-decoration: line-through;
+}
+/* flying to a planet: the page's own controls step back */
+.phone:has(.world.in) :is(.sky-scr, .map-scr) :is(.hdr, .dock) {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.map-tip {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: calc(var(--bi) + 74px);
+  text-align: center;
+  font-size: 14px;
+  color: var(--sub);
+}
+/* the words in the empty field come and go */
+.sky-scr .dock textarea::placeholder {
+  opacity: 1;
+  transition: opacity 0.4s;
+}
+.sky-scr .dock textarea.ph-out::placeholder {
+  opacity: 0;
+}
+.say-to {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-left: 14px;
+  font-size: 14px;
+  color: var(--acc);
+}
+.say-to button,
+.carry {
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.carry {
+  align-self: flex-end;
+  padding: 0 12px;
+}
+/* a note from the planet is open: one thing at a time over the input */
+.phone:has(.w-note) .peek {
+  visibility: hidden;
+}
+.sky-scr .bp-go,
+.sky-scr .pa-quiz > .btn {
+  align-self: flex-start;
+  justify-content: flex-start;
+}
+
+/* hold to talk */
+.inbox .send.mic {
+  color: #f0cfa0;
+  background: rgb(240 207 160 / 0.14);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.inbox .send.mic.on {
+  color: #2a2030;
+  background: #f0cfa0;
+  transform: scale(1.35);
+}
+.composer {
+  position: relative;
+}
+.talk-tip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 12px);
+  margin: auto;
+  width: fit-content;
+  padding: 11px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 22px;
+  color: #2a2030;
+  background: #f0cfa0;
+  border-radius: 20px;
+  pointer-events: none;
+}
+.talk-tip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #2a2030;
+  animation: talk-on 0.9s ease-in-out infinite alternate;
+}
+.talk-tip.drop {
+  color: #fff;
+  background: #c4452a;
+}
+.talk-tip.edit {
+  background: #bfe0c8;
+}
+@keyframes talk-on {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: scale(1.5);
+  }
+}
+
+.me-msg.here .me-text {
+  box-shadow: 0 0 0 2px #f0cfa0;
+}
+/* the first card a newcomer sees */
+.sky-scr .pa-onboard {
+  --surface: rgb(24 29 48 / 0.94);
+  --fill-1: rgb(255 255 255 / 0.06);
+  --fill-2: rgb(255 255 255 / 0.1);
+  color: var(--ink);
+}
+.sky-scr .pa-ob-hd p {
+  font-size: 15px;
+  line-height: 23px;
+}
+.sky-scr .pa-ob-ta {
+  font-size: 16px;
+}
+.sky-scr .pa-onboard .btn.primary {
+  color: #2a2030;
+  background: #f0cfa0;
+}
+.sky-scr .pa-onboard .btn.gray {
+  color: var(--ink);
+}
+
+/* a chat, the calendar and the way in: the same night, quiet enough to read on */
+.screen:is(.chat, .night) {
+  background: linear-gradient(#10152b, #171c34);
+}
+.screen:is(.chat, .night) .hdr::before,
+.screen.chat .dock::before {
+  opacity: 0;
+}
+.screen:is(.chat, .night) .hdr .glass,
+.screen.chat .dock .glass {
+  --lg-glass: rgb(30 36 58 / 0.86);
+  --lg-edge: rgb(222 230 246 / 0.18);
+  color: var(--ink);
+}
+.tabbar {
+  --ink: #f4efe6;
+  --sub: #aab4cc;
+  --fill-2: rgb(222 230 246 / 0.16);
+  --bg: #20273f;
+  --acc: #e8604a;
+  --on-acc: #fff;
+  --lg-glass: rgb(24 29 48 / 0.86);
+  --lg-edge: rgb(222 230 246 / 0.18);
+  color: var(--sub);
+}
+.tab:not(.on) {
+  color: #aab4cc;
+}
+.screen.chat {
+  --acc: #6f8ed6;
+  --on-acc: #fff;
+  --acc-text: #a9c0f2;
+}
+/* standing in front of a planet: its name needs the room */
+.phone:has(.world.near) .map-tip {
+  display: none;
+}
+.bp-pair .felt {
+  height: 50px;
+}
+/* cards inside the talk */
+.sky-scr {
+  --bg: #131830;
+  --surface: #20273f;
+  --surface-2: #1a2036;
+  --fill: rgb(222 230 246 / 0.08);
+  --fill-2: rgb(222 230 246 / 0.15);
+  --btn: #526cac;
+  --on-btn: #fff;
+}
+
+/* a word with someone else's Tiro */
+#stage > .their-scr {
+  background: linear-gradient(#0c1022, #171c31 46%, #10152b);
+  pointer-events: auto;
+}
+.their-top {
+  display: grid;
+  place-items: center;
+  padding: 8px 0 14px;
+}
+.their-top img {
+  width: 116px;
+}

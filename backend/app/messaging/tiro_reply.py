@@ -166,6 +166,7 @@ _PROMPT = (
 群里的规则（比上面更严）：
 - 用 ask 的语言回复。一句话为主、40 字以内（写长了就删到 40 字），最多 2 句；表情最多 1 个，多数时候不用。
 - 拿自己开玩笑可以，不嘲笑任何群成员，不碰色情、政治、地域、性别、外貌。
+- 接话时别把事推给某个成员，别说谁会什么、爱什么，除非 TA 自己在 members 或 context 里说过这一样；问的是你，就拿你自己接。
 - 有人难过、着急或在认真求助时，收起玩笑，温和地回应。
 - 你在群里的基础能力：总结群聊（「@Tiro 总结」）和在群成员里找人（「@Tiro 找会剪视频的人」）；payload 里有 custom_skills 时，本群还装了自定义技能（「@Tiro 触发词 内容」）。
 - 你不能管理群：不能踢人、禁言、改群名、设管理员、发公告、拉人进群。被要求时用一句梗说明做不到，请他找群主或管理员。
@@ -477,53 +478,3 @@ def _post_tiro_message(
     session.commit()
     session.refresh(message)
     return message
-
-
-WELCOME_NAMESPACE = uuid.UUID("8d3f5a2e-7c41-4b9e-a6d0-3e5f1c2b9a74")
-
-
-def welcome_text(name: str, headline: str | None) -> str:
-    who = f"{name}（{headline}）" if headline else name
-    return (
-        f"欢迎 {who} 进群 👋 在群里说一句你会什么、在找什么，别人 @Tiro 找人时就能找到你；"
-        "想认识群里的人，直接 @Tiro 问「群里都有谁」或「找会设计的人」，点「私信」就能聊。"
-        "想约谁又不好开口，回到自己的 Tiro 那里说，比如「想约小周明天吃饭，其实怕 TA 忙」，它去问对方的 Tiro。"
-    )
-
-
-def post_tiro_welcome(
-    session: Session, *, community: Community, room_id: uuid.UUID, user_id: uuid.UUID,
-    joined_key: str,
-) -> CommunityMessage | None:
-    """Tiro greets a member who just joined (once per join), so everyone sees who came in
-    and the newcomer sees what to do first. Only in groups that allow Tiro."""
-    if not community.allow_tiros:
-        return None
-    client_id = uuid.uuid5(WELCOME_NAMESPACE, f"{user_id}:{joined_key}")
-    if session.exec(
-        select(CommunityMessage).where(
-            CommunityMessage.room_id == room_id,
-            CommunityMessage.client_message_id == client_id,
-        )
-    ).first():
-        return None
-    from app.content.profiles import PublicProfile
-
-    name = sender_names(session, community.id, {user_id}).get(user_id) or "新朋友"
-    profile = session.exec(
-        select(PublicProfile).where(PublicProfile.user_id == user_id)
-    ).first()
-    headline = (
-        (profile.headline or "").strip()[:30]
-        if profile is not None and profile.visibility == "PUBLIC"
-        else ""
-    )
-    return _post_tiro_message(
-        session,
-        room_id=room_id,
-        sender_id=user_id,
-        client_id=client_id,
-        text=welcome_text(name, headline or None),
-        content_json={"type": "tiros_welcome", "version": 1, "ai_generated": False},
-        reply_to_id=None,
-    )

@@ -11,6 +11,8 @@ export interface CalItem {
   /** minutes after midnight, null = the whole day */
   s: number | null
   e: number | null
+  /** 中午 / 晚上…: said without an hour, s is null then */
+  part?: string | null
   peer: { user_id: string; name: string } | null
 }
 export const calKey = ["tiros", "calendar"] as const

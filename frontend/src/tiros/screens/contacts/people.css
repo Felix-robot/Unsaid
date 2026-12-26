@@ -24,9 +24,6 @@
   font-weight: 700;
   color: var(--ink);
 }
-.pp-h .cap-note {
-  margin-left: 6px;
-}
 .pp-pend {
   display: inline-flex;
   align-items: center;
@@ -284,9 +281,23 @@
   margin-right: 2px;
 }
 
-/* 我 (fourth tab): profile header, then grouped entries */
-.mine-sp {
-  flex: 1;
+/* 我 (third tab): profile header, then grouped entries */
+.drawer {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(300px, 82%);
+  padding: calc(var(--ti) + 20px) var(--gutter) var(--bi);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--surface-2);
+  border-radius: 0 26px 26px 0;
+  box-shadow: var(--sh-float);
+  transform: translateX(-102%);
+  outline: none;
+}
+.drawer .glist {
+  margin-top: 18px;
 }
 .mine-head {
   padding: var(--s4) 0 var(--s4);
@@ -316,10 +327,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mine-handle {
-  color: var(--sub);
-  font-size: var(--t-sub);
-}
 .mine-hl {
   font-size: var(--t-sub);
   overflow: hidden;
@@ -329,47 +336,8 @@
 .mine-hl.ph {
   color: var(--sub);
 }
-.mine-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s3);
-  margin-top: var(--s4);
-}
-.mine-bar .btn {
-  flex: none;
-  white-space: nowrap;
-}
 .mine-scroll > .glist.set:first-of-type {
   margin-top: 0;
-}
-
-/* 我 header: bell (通知, red dot while unread) + QR */
-.mine-hr {
-  display: flex;
-  gap: var(--s2);
-  flex: none;
-}
-.mine-bell {
-  position: relative;
-}
-.mine-bell .ndot {
-  position: absolute;
-  top: 7px;
-  right: 8px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--danger, #ff3b30);
-  box-shadow: 0 0 0 2px var(--bg);
-}
-.mine-bar .fol {
-  gap: var(--s4);
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.mine-bar .fol button {
-  white-space: nowrap;
 }
 
 /* 通知 */

@@ -1,19 +1,19 @@
-/* 群聊信息 (V9 group), 成员 (members, A–Z), 管理 (manage), 群二维码 (invite: the 6-digit code, QR, revoke, history),
-   聊天设置 (chatinfo for direct and matching chats). */
+/* 群资料: one screen with everything about a group; members and invitations open as sheets over it, the rare things
+   (备注, 背景, 清空, 退出) sit in its menu. 聊天设置 (chatinfo) is the same for direct and matching chats. */
 import {
   type QueryClient,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { type PointerEvent, type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useState } from "react"
 import {
   CommunitiesService,
   type CommunityPublic,
   type CommunityUpdate,
   MessagingService,
 } from "@/client"
-import { useGroupPlan } from "../../api/billing"
 import { useMe } from "../../api/me"
+import { useOrg } from "../../api/org"
 import { Ico } from "../../core/icons"
 import {
   Av,
@@ -27,8 +27,9 @@ import {
   TRow,
 } from "../../core/kit"
 import {
+  type ActionBtn,
   closeLayer,
-  type MenuItem,
+  openActions,
   openAlert,
   openLayer,
   openMenu,
@@ -38,17 +39,14 @@ import {
   Sheet,
   toast,
 } from "../../core/layers"
-import { type Route, useNav } from "../../core/nav"
+import { type Nav, type Route, useNav } from "../../core/nav"
 import { azGroups, initialOf, norm } from "../../core/util"
-import { BriefRow } from "./brief"
 import {
   chatKey,
   httpStatus,
   isAdmin,
   K,
   localOf,
-  monthDay,
-  ms,
   msgErr,
   patchDmSetting,
   patchGroupCache,
@@ -64,11 +62,9 @@ import {
   useLocal,
   useMySetting,
 } from "./data"
-import { OrgAdminRows, TeamsRow } from "./org"
 import { pickFile, QrSvg, saveQr } from "./qr"
 import { useChatList } from "./rows"
 import { openShare, refreshLists, sendToChat, useFriendRows } from "./share"
-import { GroupSkillsRow } from "./skills"
 import { MAv } from "./ui"
 
 /* ---------------- chat background (this device) ---------------- */
@@ -187,12 +183,13 @@ function gone(qc: QueryClient, cid: string) {
 
 /* ---------------- 群聊信息 ---------------- */
 const MUTE_OPTS = [
+  { id: "NONE", label: "全部", sub: "" },
   {
     id: "IMPORTANT",
-    label: "仅通知重要消息",
+    label: "只提醒重要的",
     sub: "@我、@所有人 的消息仍会提醒",
   },
-  { id: "SILENT", label: "不通知任何消息", sub: "" },
+  { id: "SILENT", label: "不提醒", sub: "" },
 ] as const
 
 export function GroupScreen({ r }: { r: Route }) {
@@ -202,7 +199,7 @@ export function GroupScreen({ r }: { r: Route }) {
   const me = useMe()
   const gq = useGroup(cid)
   const st = useMySetting(cid).data
-  const dir = useDirectory(cid).data
+  const org = useOrg(cid).data
   const g = gq.data
   if (!g || g.status === "ARCHIVED")
     return (
@@ -224,7 +221,6 @@ export function GroupScreen({ r }: { r: Route }) {
   const pinned = st?.pinned ?? !!g.my_pinned
   const mute = st?.mute_mode ?? g.my_mute_mode ?? "NONE"
   const nickname = st?.nickname ?? ""
-  const others = (dir ?? []).filter((m) => m.user_id !== me.id).slice(0, 6)
 
   const setting = (patch: Parameters<typeof patchMySetting>[2], ok?: string) =>
     patchMySetting(qc, cid, patch).then(
@@ -239,9 +235,17 @@ export function GroupScreen({ r }: { r: Route }) {
       value: alias,
       placeholder: g.name,
       max: 30,
-      hint: "只有你能看到，会代替名称显示在你的消息列表里",
+      hint: "会代替名称显示在你的消息列表里",
     })
     if (v != null) await setting({ alias: v.trim() }, "已保存")
+  }
+  const pickMute = async () => {
+    const v = await openPicker(
+      "消息提醒",
+      MUTE_OPTS.map((o) => ({ id: o.id, label: o.label, sub: o.sub })),
+      mute,
+    )
+    if (v && v !== mute) await setting({ mute_mode: v })
   }
   const editNick = async () => {
     const v = await openPrompt({
@@ -332,220 +336,130 @@ export function GroupScreen({ r }: { r: Route }) {
       ],
     )
 
+  const more = (el: HTMLButtonElement) =>
+    openMenu(
+      el,
+      [
+        { icon: "edit", label: "群备注", onClick: () => void editAlias() },
+        {
+          icon: "wallpaper",
+          label: "聊天背景",
+          onClick: () => void chooseBackground(me.id, chatKey("group", cid)),
+        },
+        "sep",
+        { icon: "trash", label: "清空聊天记录", danger: true, onClick: clear },
+        {
+          icon: "logout",
+          label: owner ? "解散群聊" : "退出群聊",
+          danger: true,
+          onClick: owner ? dissolve : leave,
+        },
+      ],
+      { label: "更多" },
+    )
+
   return (
     <>
-      <div className="scroll info-scroll">
-        <div className="p-hero">
-          <div className="av-edit">
-            <Av name={title} id={g.id} cls="lg" />
-            <button
-              type="button"
-              className="pencil glass"
-              aria-label={admin ? "编辑名称和备注" : "修改群备注"}
-              aria-haspopup="menu"
-              onClick={(e) =>
-                admin
-                  ? openMenu(e.currentTarget, [
-                      {
-                        icon: "edit",
-                        label: "修改名称",
-                        onClick: () => void rename(),
-                      },
-                      {
-                        icon: "idcard",
-                        label: "修改群备注",
-                        onClick: () => void editAlias(),
-                      },
-                    ])
-                  : void editAlias()
-              }
-            >
-              <Ico n="edit" />
-            </button>
-          </div>
-          <h1>{title}</h1>
-          {alias ? <p className="sub">群聊名称 · {g.name}</p> : null}
+      <div className="scroll set-scroll">
+        <div className="gi-top">
+          <Av name={title} id={g.id} cls="lg" />
+          <span>
+            <b>{title}</b>
+            <small>{alias ? g.name : `${g.member_count} 人`}</small>
+          </span>
         </div>
-        <div className="p-body">
+        <div className="glist set">
+          <NRow
+            t="成员"
+            val={`${g.member_count} 人`}
+            onClick={() => openMembers(g, nav)}
+          />
+          <NRow
+            t="邀请"
+            val="二维码、邀请码"
+            onClick={() => openInviteSheet(g)}
+          />
           {admin ? (
-            <button
-              type="button"
-              className="card press intro"
-              style={{ width: "100%", textAlign: "left" }}
-              onClick={() => void editIntro()}
-            >
-              <div className="sec-h">
-                <h3>群简介</h3>
-                <span className="ed">
-                  <Ico n="edit" />
-                </span>
-              </div>
-              {g.description ? (
-                <p className="body-t">{g.description}</p>
-              ) : (
-                <p className="empty">添加群简介</p>
-              )}
-            </button>
-          ) : (
-            <div className="card">
-              <div className="sec-h">
-                <h3>群简介</h3>
-              </div>
-              {g.description ? (
-                <p className="body-t">{g.description}</p>
-              ) : (
-                <p className="empty">暂无</p>
-              )}
-            </div>
-          )}
-          <BriefRow cid={cid} />
-          <TeamsRow cid={cid} />
-          <GroupSkillsRow cid={cid} />
-          <button
-            type="button"
-            className="card press"
-            style={{ width: "100%", textAlign: "left" }}
-            onClick={() => void nav.push({ n: "members", id: cid })}
-          >
-            <div className="sec-h" style={{ marginBottom: 10 }}>
-              <h3>成员 {g.member_count}</h3>
-              <span style={{ color: "var(--muted)", display: "flex" }}>
-                <Ico n="chev" />
-              </span>
-            </div>
-            <div className="stack">
-              <Av name={me.name} self src={me.avatarUrl} />
-              {others.map((m) => (
-                <MAv
-                  key={m.user_id}
-                  name={m.display_name}
-                  id={m.user_id}
-                  media={m.avatar_media_id}
-                />
-              ))}
-            </div>
-          </button>
-          <div className="glist icons">
+            <NRow t="群名称" val={g.name} onClick={() => void rename()} />
+          ) : null}
+          {admin || g.description ? (
             <NRow
-              icon="search"
-              t="查找聊天内容"
+              t="群简介"
+              val={g.description || "未填写"}
               onClick={() =>
-                void nav.push(
-                  { n: "msearch", p: { target: cid, title } },
-                  { fade: true },
-                )
+                admin
+                  ? void editIntro()
+                  : openAlert("群简介", g.description ?? "", [{ label: "好" }])
               }
             />
+          ) : null}
+          {admin && org?.features.includes("announcements") ? (
             <NRow
-              icon="wallpaper"
-              t="设置聊天背景"
-              onClick={() =>
-                void chooseBackground(me.id, chatKey("group", cid))
-              }
+              t="群公告"
+              val={org.announcement ? "已设置" : "未设置"}
+              onClick={() => void nav.push({ n: "announce", id: cid })}
             />
-            <NRow
-              icon="qr"
-              t="二维码"
-              onClick={() => void nav.push({ n: "invite", id: cid })}
-            />
-            {admin ? (
-              <NRow
-                icon="gear"
-                t="管理"
-                onClick={() => void nav.push({ n: "manage", id: cid })}
+          ) : null}
+          <NRow
+            t="我在本群的昵称"
+            val={nickname || me.name}
+            onClick={() => void editNick()}
+          />
+          <NRow
+            t="消息提醒"
+            val={MUTE_OPTS.find((o) => o.id === mute)?.label ?? "全部"}
+            onClick={() => void pickMute()}
+          />
+          <TRow
+            t="置顶聊天"
+            on={pinned}
+            onChange={(v) =>
+              void setting({ pinned: v }, v ? "已置顶" : "已取消置顶")
+            }
+          />
+          {admin ? (
+            <>
+              <TRow
+                t="新成员能看以前的消息"
+                on={g.history_visible_to_new_members}
+                onChange={(v) =>
+                  void save(qc, g, { history_visible_to_new_members: v })
+                }
               />
-            ) : null}
-          </div>
-          <div className="glist">
-            <TRow
-              t="置顶聊天"
-              on={pinned}
-              onChange={(v) =>
-                void setting({ pinned: v }, v ? "已置顶" : "已取消置顶")
-              }
-            />
-            <TRow
-              t="消息免打扰"
-              on={mute !== "NONE"}
-              onChange={(v) =>
-                void setting({ mute_mode: v ? "IMPORTANT" : "NONE" })
-              }
-            />
-            {mute !== "NONE"
-              ? MUTE_OPTS.map((o) => (
-                  <button
-                    type="button"
-                    key={o.id}
-                    className="row press opt"
-                    aria-pressed={mute === o.id}
-                    onClick={() =>
-                      mute !== o.id && void setting({ mute_mode: o.id })
-                    }
-                  >
-                    <span className="tx">
-                      <b>{o.label}</b>
-                      {o.sub ? <small>{o.sub}</small> : null}
-                    </span>
-                    <span className={`rad ${mute === o.id ? "on" : ""}`}>
-                      {mute === o.id ? <Ico n="check" /> : null}
-                    </span>
-                  </button>
-                ))
-              : null}
-          </div>
-          <div className="glist">
-            <NRow
-              t="我在本群的昵称"
-              val={nickname || me.name}
-              onClick={() => void editNick()}
-            />
-            <NRow
-              t="群备注"
-              val={alias || "未设置"}
-              sub="只有你能看到"
-              onClick={() => void editAlias()}
-            />
-          </div>
-          <div className="glist">
-            <button
-              type="button"
-              className="row center press strong"
-              onClick={clear}
-            >
-              <span className="tx" style={{ flex: "none" }}>
-                <b>清空聊天记录</b>
-              </span>
-            </button>
-          </div>
-          <div className="glist">
-            <button
-              type="button"
-              className="row center danger press strong"
-              onClick={owner ? dissolve : leave}
-            >
-              <span className="tx" style={{ flex: "none" }}>
-                <b>{owner ? "解散群聊" : "退出群聊"}</b>
-              </span>
-            </button>
-          </div>
+              <TRow
+                t="群里可以 @Tiro 找人"
+                on={g.allow_tiros}
+                onChange={(v) => void save(qc, g, { allow_tiros: v })}
+              />
+            </>
+          ) : null}
         </div>
       </div>
-      <NavBar t="" />
+      <NavBar
+        t="群资料"
+        right={<Circle icon="more" label="更多" menu onClick={more} />}
+      />
     </>
   )
 }
 
 /* ---------------- 成员 ---------------- */
-export function MembersScreen({ r }: { r: Route }) {
-  const cid = String(r.id ?? "")
-  const nav = useNav()
+function openMembers(g: CommunityPublic, nav: Nav) {
+  openSheet({
+    title: `成员 ${g.member_count}`,
+    left: null,
+    right: { label: "完成" },
+    snaps: [0.92],
+    children: <Members cid={g.id} nav={nav} />,
+  })
+}
+
+function Members({ cid, nav }: { cid: string; nav: Nav }) {
   const qc = useQueryClient()
   const me = useMe()
   const g = useGroup(cid).data
   const dq = useDirectory(cid)
   const [q, setQ] = useState("")
-  const scroll = useRef<HTMLDivElement>(null)
-  const lastL = useRef("")
   const manage = isAdmin(g)
   const owner = g?.my_role === "OWNER"
   const nq = norm(q)
@@ -558,23 +472,6 @@ export function MembersScreen({ r }: { r: Route }) {
       )
     : all
   const groups = azGroups(shown, (m) => m.display_name)
-  const sid = (L: string) => `mz-${L === "#" ? "hash" : L}`
-  const jump = (L: string) => {
-    const sec = document.getElementById(sid(L))
-    if (scroll.current && sec) scroll.current.scrollTop = sec.offsetTop - 108
-  }
-  const slide = (e: PointerEvent<HTMLElement>) => {
-    if (!(e.buttons & 1)) return
-    const b = document.elementFromPoint(
-      e.clientX,
-      e.clientY,
-    ) as HTMLElement | null
-    const L = b?.dataset.l
-    if (L && b?.parentElement === e.currentTarget && lastL.current !== L) {
-      lastL.current = L
-      jump(L)
-    }
-  }
   const setRole = (uid: string, role: "MODERATOR" | "MEMBER") =>
     void CommunitiesService.patchCommunityMember({
       path: { community_id: cid, user_id: uid },
@@ -610,153 +507,117 @@ export function MembersScreen({ r }: { r: Route }) {
         },
       ],
     )
-  /* every member can see and forward the code (12-10 product decision; invite policy is off) */
-  const canInvite = !!g
   return (
-    <>
-      <NavBar
-        t="成员"
-        s={g ? `${g.member_count} 人` : undefined}
-        right={
-          canInvite ? (
-            <Circle
-              icon="plus"
-              label="邀请成员"
-              onClick={() => g && openInviteSheet(g)}
-            />
-          ) : undefined
-        }
-      />
-      <div className="scroll mem-scroll" ref={scroll}>
-        <SearchField value={q} onChange={setQ} placeholder="搜索成员" />
-        {dq.isLoading ? (
-          <Loading />
-        ) : dq.error ? (
-          <ErrorBlank error={dq.error} retry={() => void dq.refetch()} />
-        ) : !groups.length ? (
-          <div className="blank">没有找到</div>
-        ) : (
-          groups.map(([L, ms]) => (
-            <div className="az-sec" id={sid(L)} key={L}>
-              <div className="az-h">{L}</div>
-              <div className="list">
-                {ms.map((m) => {
-                  const mine = m.user_id === me.id
-                  const rl = roleName(m.role)
-                  const items: MenuItem[] = []
-                  if (!mine && owner && m.role !== "OWNER")
-                    items.push(
-                      m.role === "MODERATOR"
-                        ? {
-                            icon: "person",
-                            label: "取消管理员",
-                            onClick: () => setRole(m.user_id, "MEMBER"),
-                          }
-                        : {
-                            icon: "crown",
-                            label: "设为管理员",
-                            onClick: () => setRole(m.user_id, "MODERATOR"),
-                          },
-                    )
-                  if (
-                    !mine &&
-                    ((owner && m.role !== "OWNER") ||
-                      (g?.my_role === "MODERATOR" && m.role === "MEMBER"))
-                  )
-                    items.push({
-                      icon: "removeuser",
-                      label: "移出群聊",
-                      danger: true,
-                      onClick: () => remove(m.user_id, m.display_name),
-                    })
-                  return (
-                    <div
-                      className={`mrow ${manage ? "has-m" : ""}`}
-                      key={m.user_id}
-                    >
-                      <button
-                        type="button"
-                        className="pcell press"
-                        onClick={() =>
-                          void nav.push(
-                            mine
-                              ? { n: "me" }
-                              : m.handle
-                                ? { n: "person", id: m.handle }
-                                : { n: "person", p: { userId: m.user_id } },
-                          )
+    <div className="members-scr">
+      <SearchField value={q} onChange={setQ} placeholder="搜索成员" />
+      {dq.isLoading ? (
+        <Loading />
+      ) : dq.error ? (
+        <ErrorBlank error={dq.error} retry={() => void dq.refetch()} />
+      ) : !groups.length ? (
+        <div className="blank">没有找到</div>
+      ) : (
+        groups.map(([L, ms]) => (
+          <div className="az-sec" key={L}>
+            <div className="az-h">{L}</div>
+            <div className="list">
+              {ms.map((m) => {
+                const mine = m.user_id === me.id
+                const rl = roleName(m.role)
+                const items: ActionBtn[] = []
+                if (!mine && owner && m.role !== "OWNER")
+                  items.push(
+                    m.role === "MODERATOR"
+                      ? {
+                          label: "取消管理员",
+                          onClick: () => setRole(m.user_id, "MEMBER"),
                         }
-                      >
-                        {mine ? (
-                          <Av name={me.name} self src={me.avatarUrl} />
-                        ) : (
-                          <MAv
-                            name={m.display_name}
-                            id={m.user_id}
-                            media={m.avatar_media_id}
-                          />
-                        )}
-                        <span className="nm">
-                          <b>
-                            <span className="n">{m.display_name}</span>
-                            {mine ? <span className="kind">我</span> : null}
-                            {rl ? <span className="role">{rl}</span> : null}
-                          </b>
-                          {m.institution || m.headline ? (
-                            <small>
-                              {[m.institution, m.headline]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </small>
-                          ) : m.handle ? (
-                            <small>@{m.handle}</small>
-                          ) : null}
-                        </span>
-                      </button>
-                      <span className="mr-act" />
-                      {manage ? (
-                        <span className="mr-m">
-                          {items.length ? (
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              aria-label={`管理 ${m.display_name}`}
-                              aria-haspopup="menu"
-                              onClick={(e) =>
-                                openMenu(e.currentTarget, items, {
-                                  label: m.display_name,
-                                })
-                              }
-                            >
-                              <Ico n="more" />
-                            </button>
-                          ) : null}
-                        </span>
-                      ) : null}
-                    </div>
+                      : {
+                          label: "设为管理员",
+                          onClick: () => setRole(m.user_id, "MODERATOR"),
+                        },
                   )
-                })}
-              </div>
+                if (
+                  !mine &&
+                  ((owner && m.role !== "OWNER") ||
+                    (g?.my_role === "MODERATOR" && m.role === "MEMBER"))
+                )
+                  items.push({
+                    label: "移出群聊",
+                    style: "danger",
+                    onClick: () => remove(m.user_id, m.display_name),
+                  })
+                return (
+                  <div
+                    className={`mrow ${manage ? "has-m" : ""}`}
+                    key={m.user_id}
+                  >
+                    <button
+                      type="button"
+                      className="pcell press"
+                      disabled={mine}
+                      onClick={() =>
+                        void nav.push(
+                          m.handle
+                            ? { n: "person", id: m.handle }
+                            : { n: "person", p: { userId: m.user_id } },
+                        )
+                      }
+                    >
+                      {mine ? (
+                        <Av name={me.name} self src={me.avatarUrl} />
+                      ) : (
+                        <MAv
+                          name={m.display_name}
+                          id={m.user_id}
+                          media={m.avatar_media_id}
+                        />
+                      )}
+                      <span className="nm">
+                        <b>
+                          <span className="n">{m.display_name}</span>
+                          {mine ? <span className="kind">我</span> : null}
+                          {rl ? <span className="role">{rl}</span> : null}
+                        </b>
+                        {m.institution || m.headline ? (
+                          <small>
+                            {[m.institution, m.headline]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        ) : m.handle ? (
+                          <small>@{m.handle}</small>
+                        ) : null}
+                      </span>
+                    </button>
+                    <span className="mr-act" />
+                    {manage ? (
+                      <span className="mr-m">
+                        {items.length ? (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`管理 ${m.display_name}`}
+                            onClick={() =>
+                              openActions(m.display_name, undefined, [
+                                ...items,
+                                { label: "取消" },
+                              ])
+                            }
+                          >
+                            <Ico n="more" />
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </div>
+                )
+              })}
             </div>
-          ))
-        )}
-      </div>
-      {groups.length > 1 ? (
-        <nav className="az" aria-label="按字母跳转" onPointerMove={slide}>
-          {groups.map(([L]) => (
-            <button
-              type="button"
-              key={L}
-              data-l={L}
-              aria-label={`跳到 ${L}`}
-              onClick={() => jump(L)}
-            >
-              {L}
-            </button>
-          ))}
-        </nav>
-      ) : null}
-    </>
+          </div>
+        ))
+      )}
+    </div>
   )
 }
 
@@ -807,6 +668,26 @@ function InviteSheet({ g }: { g: CommunityPublic }) {
       () => toast(ok, "check"),
       () => toast("无法访问剪贴板，请手动复制"),
     )
+  /* one alert replaces the sheet; the sheet comes back with the new code */
+  const revoke = () =>
+    openAlert("换一个邀请码？", "现在的二维码和邀请码马上失效。", [
+      { label: "取消" },
+      {
+        label: "换一个",
+        style: "danger",
+        onClick: () =>
+          void CommunitiesService.postRevokeInviteCode({
+            path: { community_id: g.id },
+          }).then(
+            (res) => {
+              qc.setQueryData(K.invite(g.id), res.data)
+              openInviteSheet(g)
+              toast("换好了", "check")
+            },
+            (e) => toast(msgErr(e)),
+          ),
+      },
+    ])
   const send = async () => {
     if (busy || !sel.length || !link) return
     setBusy(true)
@@ -817,7 +698,7 @@ function InviteSheet({ g }: { g: CommunityPublic }) {
       title: g.name,
       sub: `群聊 · 邀请码 ${code}`,
       link,
-      note: `邀请你加入群聊。也可以在「加入群聊 › 输入邀请码」里输入 ${code}`,
+      note: `邀请你加入群聊。也可以在「消息」右上角的加号里输入邀请码 ${code}`,
     }
     const text = shareText(info)
     const json = shareJson(info)
@@ -918,7 +799,7 @@ function InviteSheet({ g }: { g: CommunityPublic }) {
           </span>
           <span className="tx">
             <b>邀请码</b>
-            <small>{code || "…"} · 在「加入群聊 › 输入邀请码」里输入</small>
+            <small>{code || "…"} · 在「消息」右上角的加号里输入</small>
           </span>
           <button
             type="button"
@@ -971,6 +852,11 @@ function InviteSheet({ g }: { g: CommunityPublic }) {
         </div>
       </div>
       {inv.error ? <p className="foot">{msgErr(inv.error)}</p> : null}
+      {inv.data?.can_revoke ? (
+        <button type="button" className="more-row" onClick={revoke}>
+          换一个邀请码
+        </button>
+      ) : null}
     </SheetFrame>
   )
 }
@@ -992,321 +878,6 @@ function SheetFrame({
 }
 export function openInviteSheet(g: CommunityPublic) {
   openLayer(<InviteSheet g={g} />, "sheet")
-}
-
-/* ---------------- 管理 ---------------- */
-export function ManageScreen({ r }: { r: Route }) {
-  const cid = String(r.id ?? "")
-  const nav = useNav()
-  const qc = useQueryClient()
-  const g = useGroup(cid).data
-  const plan = useGroupPlan(g && isAdmin(g) ? cid : undefined)
-  if (!g || !isAdmin(g))
-    return (
-      <>
-        <NavBar t="管理" />
-        <div className="scroll">
-          {g ? <div className="blank">只有管理员可以管理</div> : <Loading />}
-        </div>
-      </>
-    )
-  return (
-    <>
-      <NavBar t="管理" />
-      <div className="scroll">
-        <div className="cap">成员</div>
-        <div className="glist">
-          <NRow
-            t="成员管理"
-            val={`${g.member_count} 人`}
-            onClick={() => void nav.push({ n: "members", id: cid })}
-          />
-        </div>
-        <div className="cap">权限</div>
-        <div className="glist">
-          <TRow
-            t="新成员可查看历史消息"
-            on={g.history_visible_to_new_members}
-            onChange={(v) =>
-              void save(qc, g, { history_visible_to_new_members: v })
-            }
-          />
-          <TRow
-            t="允许 @Tiro 在群里找人"
-            sub="Tiro 查看成员公开的主页标签与供需名片"
-            on={g.allow_tiros}
-            onChange={(v) => void save(qc, g, { allow_tiros: v })}
-          />
-          <NRow
-            t="机器人技能 (Skills) 与飞书联动"
-            sub="自定义 @Tiro 技能、飞书群推送、多维表格与外部 API"
-            onClick={() => void nav.push({ n: "skills", id: cid })}
-          />
-        </div>
-        <div className="glist">
-          <NRow
-            t="人才库"
-            sub="成员登记的学校、技能、项目和需求，可导出"
-            onClick={() => void nav.push({ n: "registry", id: cid })}
-          />
-        </div>
-        <OrgAdminRows cid={cid} />
-        <div className="cap">群套餐</div>
-        <div className="glist">
-          <NRow
-            t="群套餐"
-            sub={`成员 ${plan.data?.member_count ?? g.member_count} / ${plan.data?.max_members ?? "–"}`}
-            val={
-              plan.data
-                ? plan.data.plans.map((e) => e.plan_name).join("、") || "免费群"
-                : ""
-            }
-            onClick={() => void nav.push({ n: "plan", p: { cid } })}
-            cls="mg-plan"
-          />
-        </div>
-      </div>
-    </>
-  )
-}
-
-/* ---------------- 群二维码: code, QR, save, share; admins revoke and see earlier codes ---------------- */
-const CODE_STATUS: Record<string, string> = {
-  ACTIVE: "有效",
-  REVOKED: "已撤销",
-  EXPIRED: "已过期",
-  EXHAUSTED: "已用完",
-}
-function History({ cid }: { cid: string }) {
-  const q = useQuery({
-    queryKey: K.inviteHistory(cid),
-    staleTime: 0,
-    queryFn: async () =>
-      (
-        await CommunitiesService.getInviteCodeHistory({
-          path: { community_id: cid },
-        })
-      ).data,
-  })
-  if (q.isLoading) return <Loading />
-  if (q.error)
-    return <ErrorBlank error={q.error} retry={() => void q.refetch()} />
-  if (!q.data?.length) return <div className="blank">还没有邀请码</div>
-  return (
-    <div className="glist">
-      {q.data.map((c) => (
-        <div className="row" key={c.code + c.created_at}>
-          <span className="tx">
-            <b className="mono-s">{c.code}</b>
-            <small>
-              {monthDay(ms(c.created_at))} 生成 · 累计扫码入群 {c.used_count} 人
-            </small>
-          </span>
-          <span className="val">{CODE_STATUS[c.status] ?? "不可用"}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-export function InviteScreen({ r }: { r: Route }) {
-  const cid = String(r.id ?? "")
-  const qc = useQueryClient()
-  const g = useGroup(cid).data
-  const plan = useGroupPlan(cid).data
-  const maxMembers = plan?.max_members ?? 200
-  const q = useQuery({
-    queryKey: K.invite(cid),
-    staleTime: 0,
-    refetchOnMount: "always",
-    queryFn: async () =>
-      (
-        await CommunitiesService.getCurrentInviteCode({
-          path: { community_id: cid },
-        })
-      ).data,
-  })
-  const inv = q.data
-  const title = g ? g.my_alias || g.name : "群聊"
-  const copy = (t: string, ok: string) =>
-    void navigator.clipboard?.writeText(t).then(
-      () => toast(ok, "check"),
-      () => toast("无法访问剪贴板，请手动复制"),
-    )
-  const share = () =>
-    inv &&
-    openShare({
-      kind: "group",
-      id: cid,
-      title,
-      sub: `群聊 · ${g?.member_count ?? 0} 位成员 · 邀请码 ${inv.code}`,
-      link: inv.join_url,
-    })
-  const revoke = () =>
-    openAlert(
-      "撤销邀请？",
-      "撤销后，该邀请码和二维码将立即失效，并自动生成新的邀请码。",
-      [
-        { label: "取消" },
-        {
-          label: "撤销",
-          style: "danger",
-          onClick: () =>
-            void CommunitiesService.postRevokeInviteCode({
-              path: { community_id: cid },
-            }).then(
-              (res) => {
-                qc.setQueryData(K.invite(cid), res.data)
-                void qc.invalidateQueries({ queryKey: K.inviteHistory(cid) })
-                toast("已撤销，新的邀请码已生成", "check")
-              },
-              (e) => toast(msgErr(e)),
-            ),
-        },
-      ],
-    )
-  const more = (el: HTMLButtonElement) => {
-    if (!inv) return
-    const items: MenuItem[] = [
-      { icon: "share", label: "分享", onClick: share },
-      {
-        icon: "link",
-        label: "复制邀请链接",
-        onClick: () => copy(inv.join_url, "链接已复制"),
-      },
-    ]
-    if (isAdmin(g))
-      items.push({
-        icon: "history",
-        label: "历史邀请码",
-        onClick: () =>
-          openSheet({
-            title: "历史邀请码",
-            left: null,
-            right: { label: "完成", onClick: () => void closeLayer() },
-            children: <History cid={cid} />,
-          }),
-      })
-    if (inv.can_revoke)
-      items.push("sep", {
-        icon: "refresh",
-        label: "撤销并重新生成",
-        danger: true,
-        onClick: revoke,
-      })
-    openMenu(el, items, { label: "二维码" })
-  }
-  return (
-    <>
-      <NavBar
-        t="群二维码"
-        right={<Circle icon="more" label="更多" menu onClick={more} />}
-      />
-      <div className="scroll qr-scroll">
-        {q.isLoading ? (
-          <Loading />
-        ) : q.error || !inv ? (
-          <ErrorBlank error={q.error} retry={() => void q.refetch()} />
-        ) : (
-          <>
-            <div className="qr-page">
-              <div className="qr-who">
-                <Av name={title} id={cid} cls="lg" />
-                <span>
-                  <b>{title}</b>
-                  <small>
-                    群聊 · {g?.member_count ?? 0} / {maxMembers} 位成员
-                  </small>
-                </span>
-              </div>
-              <div className="qr-box">
-                <QrSvg text={inv.join_url} size={248} />
-              </div>
-              <p className="qr-hint">用 Tiros 扫一扫加入</p>
-              <div
-                style={{
-                  alignSelf: "stretch",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                }}
-              >
-                <span
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                  }}
-                >
-                  <small
-                    style={{ fontSize: "var(--t-cap)", color: "var(--sub)" }}
-                  >
-                    邀请码
-                  </small>
-                  <b
-                    className="mono-s"
-                    style={{
-                      fontSize: 24,
-                      letterSpacing: ".18em",
-                      fontWeight: 700,
-                    }}
-                  >
-                    {inv.code}
-                  </b>
-                  <small
-                    style={{ fontSize: "var(--t-cap)", color: "var(--sub)" }}
-                  >
-                    长期有效 · 已入群 {inv.used_count} 人（群满 {maxMembers}{" "}
-                    人自动截止）
-                  </small>
-                </span>
-                <button
-                  type="button"
-                  className="copy-btn"
-                  onClick={() => copy(inv.code, "邀请码已复制")}
-                >
-                  复制
-                </button>
-              </div>
-            </div>
-            <div className="qr-acts">
-              <button
-                type="button"
-                className="btn gray"
-                onClick={() =>
-                  saveQr(inv.join_url, `${g?.name ?? "群聊"}-二维码.png`, title)
-                }
-              >
-                <Ico n="download" />
-                保存图片
-              </button>
-              <button type="button" className="btn primary" onClick={share}>
-                <Ico n="share" />
-                分享
-              </button>
-            </div>
-            {inv.can_revoke ? (
-              <div
-                className="glist"
-                style={{ width: "100%", maxWidth: 340, marginTop: "var(--s4)" }}
-              >
-                <button
-                  type="button"
-                  className="row center danger press strong"
-                  onClick={revoke}
-                >
-                  <span className="tx" style={{ flex: "none" }}>
-                    <b>撤销邀请</b>
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </>
-        )}
-      </div>
-    </>
-  )
 }
 
 /* ---------------- 聊天设置 (direct and matching chats) ---------------- */
@@ -1379,18 +950,6 @@ export function ChatInfoScreen({ r }: { r: Route }) {
           <Ico n="chev" c="chev" />
         </button>
         <div className="glist set">
-          {kind === "dm" ? (
-            <NRow
-              icon="search"
-              t="查找聊天内容"
-              onClick={() =>
-                void nav.push(
-                  { n: "msearch", p: { target: id, title: name } },
-                  { fade: true },
-                )
-              }
-            />
-          ) : null}
           <NRow
             icon="wallpaper"
             t="设置聊天背景"

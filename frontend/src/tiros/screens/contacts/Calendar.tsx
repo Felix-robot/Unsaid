@@ -40,7 +40,9 @@ function Line({
 }) {
   const body = (
     <>
-      <span className="cal-t">{it.s == null ? "全天" : clock(it.s)}</span>
+      <span className="cal-t">
+        {it.s == null ? it.part || "全天" : clock(it.s)}
+      </span>
       <span className="tx">
         <b>{it.title}</b>
         {day ? <small>{day}</small> : null}
@@ -240,22 +242,18 @@ export function CalendarScreen({ r }: { r: Route }) {
             {now.length ? (
               <div className="glist">{now.map((x) => line(x))}</div>
             ) : adding ? null : (
-              <p className="foot">
-                这天没有安排。两边点头定下来的事会自己进来，也可以跟 Tiro
-                说「周三下午三点考试，记到日历」。
-              </p>
+              <p className="foot">这天没有安排。约好的事会自己进来。</p>
             )}
-            {next.length ? (
+            {next.length && now.length < 2 && !adding ? (
               <>
                 <div className="cap">接下来</div>
                 <div className="glist">
                   {next
-                    .slice(0, 20)
+                    .slice(0, 2 - now.length)
                     .map((x) => line(x, dayName(x.date, today)))}
                 </div>
               </>
             ) : null}
-            <p className="foot">日历只有你自己能看到。</p>
           </>
         )}
       </div>

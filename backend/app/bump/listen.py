@@ -843,6 +843,9 @@ def invite(name, mode, items, today):
     act = next((i["act"] for i in items if i["kind"] == "act"), "")
     place = next((i["place"] for i in items if i["kind"] == "place"), "")
     det = "，".join(i["text"] for i in items if i["kind"] in ("detail", "noact"))
+    # how long it takes decides whether one can say yes
+    long = next((U.label(i, today) for i in items if i["kind"] == "last"), "")
+    long = "大概" + long.removeprefix("待").removesuffix("左右") if long else ""
     if mode == "team" and U.directed(act + det) and not act.startswith("帮忙"):
         to = lambda v: re.sub(r"我(?!们)", "TA", v)
         ask = "请" + act if act.startswith("你") else act or "找你一起做件事"
@@ -872,9 +875,9 @@ def invite(name, mode, items, today):
         to = lambda v: re.sub(r"我(?!们)", "TA", v)
         ask = ("请" + act if act.startswith("你") else act) if act else "跟你见个面"
         ask = ask if U.directed(act) or not act else f"约你{act}"
-        return f"{name}想{to(ask)}，" + (f"{to(det)}，" if det else "") + (f"{day}，" if day else "") + (f"在{place}附近，" if place else "") + "方便吗？"  # fmt: skip
+        return f"{name}想{to(ask)}，" + (f"{to(det)}，" if det else "") + (f"{long}，" if long else "") + (f"{day}，" if day else "") + (f"在{place}附近，" if place else "") + "方便吗？"  # fmt: skip
     if act.startswith("帮忙"):
-        return f"{name}想请你{act}" + (f"，{day}有空" if day else "") + (f"。{det}" if det else "") + "。"  # fmt: skip
+        return f"{name}想请你{act}" + (f"，{long}" if long else "") + (f"，{day}有空" if day else "") + (f"。{det}" if det else "") + "。"  # fmt: skip
     core = f"{day}{'去' if act and day else ''}{act}" if act else f"{day}见个面"
     plain = (
         pick(
@@ -888,10 +891,13 @@ def invite(name, mode, items, today):
         + "。"
     )
     must = [x for x in (name, *day.split("、"), act, place) if x]
-    return speak(
+    line = speak(
         "这是 Tiro 转告主人：谁想约TA做什么。",
         must,
         f"{name}想约你见面；时间：{day or '没定'}；做什么：{act or '没定'}；地点：{place or '没定'}；要求：{det or '无'}",
         64,
         plain,
     )
+    if long and long.removeprefix("大概") not in line:
+        line = f"{line.rstrip('。？?')}，{long}{line[-1]}"
+    return line

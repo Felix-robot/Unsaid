@@ -33,7 +33,6 @@ import {
 import { confirmDialog, openPrompt, toast } from "../../core/layers"
 import type { Route } from "../../core/nav"
 import { useNav } from "../../core/nav"
-import { createOrgChannel } from "../feed/api"
 import { useLocal } from "./data"
 import { MAv } from "./ui"
 import "./org.css"
@@ -45,31 +44,6 @@ export const F = {
   stats: "teamup_stats",
   channel: "community_channel",
 } as const
-
-/** 管理页「开通社群频道」：起个名字就开，开好直接进频道页 */
-async function openOrgChannel(
-  qc: ReturnType<typeof useQueryClient>,
-  nav: ReturnType<typeof useNav>,
-  cid: string,
-) {
-  const name = await openPrompt({
-    title: "开通社群频道",
-    placeholder: "频道名称，比如：机器人社",
-    max: 20,
-    ok: "开通",
-    hint: "所有人都能在「频道」里找到并加入；你和管理员可以置顶、删除帖子。一个群只能开一个。",
-    validate: (v) => (v.trim() ? null : "请填写频道名称"),
-  })
-  if (!name) return
-  try {
-    const ch = await createOrgChannel(qc, cid, name.trim())
-    await qc.invalidateQueries({ queryKey: ok.state(cid) })
-    toast("社群频道已开通")
-    void nav.push({ n: "channel", id: ch.id })
-  } catch (e) {
-    toast(errorText(e))
-  }
-}
 
 /* ---------------- 聊天顶部的公告条 ---------------- */
 export function AnnounceBanner({ cid }: { cid: string | undefined }) {
@@ -149,91 +123,6 @@ export function NoticeCard({
       </div>
       {broadcast && title ? <h4>{title}</h4> : null}
       <p>{String(j.text ?? "")}</p>
-    </div>
-  )
-}
-
-/* ---------------- 管理页里的入口 ---------------- */
-export function OrgAdminRows({ cid }: { cid: string }) {
-  const nav = useNav()
-  const qc = useQueryClient()
-  const st = useOrg(cid).data
-  if (!st) return null
-  const has = (f: string) => st.features.includes(f)
-  return (
-    <>
-      <div className="cap">群工具</div>
-      {has(F.announce) ? (
-        <div className="glist">
-          <NRow
-            t="群公告"
-            val={st.announcement ? "已设置" : "未设置"}
-            onClick={() => void nav.push({ n: "announce", id: cid })}
-          />
-          {has(F.broadcast) ? (
-            <NRow
-              t="主办方群发"
-              val={
-                st.broadcasts_left != null
-                  ? `今天还能发 ${st.broadcasts_left} 次`
-                  : ""
-              }
-              onClick={() => void nav.push({ n: "broadcast", id: cid })}
-            />
-          ) : null}
-          {has(F.stats) ? (
-            <NRow
-              t="组队统计"
-              onClick={() => void nav.push({ n: "teamstats", id: cid })}
-            />
-          ) : null}
-          {has(F.channel) && st.is_admin ? (
-            st.channel ? (
-              <NRow
-                t="社群频道"
-                val={st.channel.name}
-                onClick={() =>
-                  void nav.push({ n: "channel", id: st.channel?.id })
-                }
-              />
-            ) : (
-              <NRow
-                t="开通社群频道"
-                sub="在发现里有自己的频道，可以置顶、删帖"
-                onClick={() => void openOrgChannel(qc, nav, cid)}
-              />
-            )
-          ) : null}
-        </div>
-      ) : (
-        <p className="foot org-up">
-          群公告、@所有人不限次数、成员导出、社群频道在社团版里；组队、主办方群发、组队统计在赛事版里。
-          <button
-            type="button"
-            className="lnk"
-            onClick={() => void nav.push({ n: "plan", p: { cid } })}
-          >
-            看看群套餐
-          </button>
-        </p>
-      )}
-    </>
-  )
-}
-
-/** 群资料页里的「组队」入口（赛事版） */
-export function TeamsRow({ cid }: { cid: string }) {
-  const nav = useNav()
-  const st = useOrg(cid).data
-  if (!st?.features.includes(F.teams)) return null
-  return (
-    <div className="glist">
-      <NRow
-        t="组队"
-        sub="发一张卡片说明你会什么、想找谁"
-        onClick={() => void nav.push({ n: "teams", id: cid })}
-        cls="org-teams"
-      />
     </div>
   )
 }

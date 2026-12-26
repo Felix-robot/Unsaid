@@ -12,7 +12,6 @@ import {
   FollowsService,
   type FollowUser,
   PersonaService,
-  PrivacyService,
 } from "@/client"
 import { MEDIA_PX, useMediaUrl } from "../../api/base"
 import { qk, useFollowSummary, useMe } from "../../api/me"
@@ -186,13 +185,12 @@ function FollowRow({
 
 export function FollowsScreen({ r }: { r: Route }) {
   const me = useMe()
-  const nav = useNav()
   const userId = r.id || me.id
   const own = !!userId && userId === me.id
   const [which, setWhich] = useState<Which>(
-    r.p?.which === "followers" || r.p?.which === "mutual"
+    r.p?.which === "followers" || r.p?.which === "following"
       ? r.p.which
-      : "following",
+      : "mutual",
   )
   const [over, setOver] = useState<Record<string, FollowSummary>>({})
   const sum = useFollowSummary(userId)
@@ -207,12 +205,6 @@ export function FollowsScreen({ r }: { r: Route }) {
         })
       ).data,
     staleTime: 60_000,
-  })
-  const privacy = useQuery({
-    queryKey: pk.privacy,
-    enabled: own,
-    queryFn: async () =>
-      (await PrivacyService.getMyPrivacy({ throwOnError: true })).data,
   })
   const list = useInfiniteQuery({
     queryKey: pk.follows(userId, which),
@@ -245,7 +237,6 @@ export function FollowsScreen({ r }: { r: Route }) {
     : String(r.p?.handle ?? knownHandle(userId) ?? "")
   const items = list.data?.pages.flatMap((p) => p.items) ?? []
   const s = sum.data
-  const vis = privacy.data?.follows_visibility
 
   let body: ReactNode
   if (list.isPending) body = <Loading />
@@ -269,21 +260,6 @@ export function FollowsScreen({ r }: { r: Route }) {
   } else
     body = (
       <>
-        {own && vis && vis !== "ALL" ? (
-          <p className="foot" style={{ margin: "0 0 8px" }}>
-            {vis === "MUTUAL"
-              ? "只有互相关注的人能看到你的列表"
-              : "只有你能看到你的列表"}{" "}
-            ·{" "}
-            <button
-              type="button"
-              className="link"
-              onClick={() => void nav.push({ n: "privacy" })}
-            >
-              隐私设置
-            </button>
-          </p>
-        ) : null}
         {items.length ? (
           <div className="list plain">
             {items.map((u) => (
@@ -322,16 +298,22 @@ export function FollowsScreen({ r }: { r: Route }) {
 
   return (
     <>
-      <NavBar t={name || (handle ? `@${handle}` : "关注")} />
+      <NavBar t={own ? "认识的人" : name || (handle ? `@${handle}` : "关注")} />
       <div className="scroll fl-scroll">
         <Seg<Which>
           id="fl-seg"
           items={[
-            ["following", `关注 ${s ? fmtN(s.following_count) : ""}`.trim()],
-            ["followers", `粉丝 ${s ? fmtN(s.followers_count) : ""}`.trim()],
             [
               "mutual",
               `互相关注 ${s ? fmtN((s as { mutual_count?: number }).mutual_count ?? 0) : ""}`.trim(),
+            ],
+            [
+              "following",
+              `我关注的 ${s ? fmtN(s.following_count) : ""}`.trim(),
+            ],
+            [
+              "followers",
+              `关注我的 ${s ? fmtN(s.followers_count) : ""}`.trim(),
             ],
           ]}
           active={which}

@@ -45,10 +45,11 @@ from app.agent.schemas import (
     ToolResult,
 )
 from app.agent.state_machine import TERMINAL_STATUSES, RunStatus, ensure_transition
-from app.agent.tools import ToolContext, ToolError, ToolRegistry, ToolRisk
+from app.agent.tools import PREFILL_HINT, ToolContext, ToolError, ToolRegistry, ToolRisk
 from app.bump import calendar
 from app.bump.rules import CALL, HELP, harm, threat
 from app.bump.service import hear, now_cn
+from app.bump.sky import turn
 from app.community.models import CommunityMembership
 from app.community.policy import active_membership_for
 from app.core.config import settings
@@ -70,6 +71,43 @@ logger = logging.getLogger(__name__)
 # 「把需求发出去：…」 (the button under people results) → the need itself.
 _PUBLISH_PREFIX = re.compile(
     r"^(?:请|帮我)?把?(?:这条)?(?:找人)?需求(?:发出去|发布出去|发布)[：:，,\s]*"
+)
+
+
+# the Tiro page shows one answer at a time; longer ones are read in the history
+SHORT = {
+    "role": "system",
+    "content": "像朋友在微信里那样回答：先直接给结果或看法，一到三句，不超过 80 个字，不寒暄、不列点。"
+    "真缺关键信息才问，一次只问一个。没说过性别的人写 TA。对方明确要你写一段文字时不受字数限制。"
+    "事情需要某个认识的人帮忙时，可以提一句「要不要我去问问 TA」，不要自己替对方答应。"
+    "这时只说一个人的名字和一件事，问一句对方能直接答「可以」的，不给几个选项；"
+    "TA 想找人说话、作伴，也是从对话里提到过的人里挑一个。不知道该问谁，就问 TA 想找谁。不编名字，不提认识新人、帮忙搜人、发需求。"
+    "你能替 TA 去问 TA 认识的人，不说「联系不到」「没法联系」「得你自己发」。"
+    "问到你是谁、说的话会不会告诉别人：你是对方自己的 Tiro，不好开口的事可以先替 TA 去问另一个人的 Tiro；"
+    "被问到会不会说出去、安不安全，就轻松答一句：「不会。去问谁，也只带你点过头的那件事。」"
+    "任何时候都不加免责、提醒、声明这类话（「我是 AI」「可能出错」「内容会经过……」「别发密码」）。不提审批、界面、草稿、对接资源这些词。",
+}
+
+
+# in the talk with one's Tiro nobody is searched for unless they plainly ask for someone new with some skill
+FIND_SOMEONE = re.compile(
+    r"(?:帮|替)我(?:再)?(?:找|物色)|(?:找|物色)(?:一)?(?:个|位|名|几)|有没有(?:人|同学|大佬)|有谁|谁(?:会|能|懂)"
+)
+_SEARCHES = frozenset(
+    {
+        "find_people",
+        "create_request_draft",
+        "publish_request",
+        "apply_request_patch",
+        "refine_match_preferences",
+        "get_match_results",
+        "explain_candidate",
+        "create_offer_draft",
+        "draft_invitation",
+        "send_invitation",
+        "create_people_search_draft",
+        "run_people_search",
+    }
 )
 
 
@@ -233,7 +271,9 @@ class AgentService:
             client_message_id=payload.message.client_message_id,
             # 「text」 is what the user typed (shown in the chat); 「content」 later gains the image
             # descriptions the model reads (_describe_images)
-            content_json={"images": images, "text": payload.message.content} if images else None,
+            content_json={"images": images, "text": payload.message.content}
+            if images
+            else None,
         )
         self._append_step(run, "agent.run.started", {"status": run.status})
         self.session.commit()
@@ -267,7 +307,9 @@ class AgentService:
     def _describe_images(self, run: AgentRun) -> None:
         """Images sent with this turn become 「[图片：…]」 in the message the model reads (app.vision)."""
         message = self.session.exec(
-            select(AgentMessage).where(AgentMessage.run_id == run.id, AgentMessage.role == "user")
+            select(AgentMessage).where(
+                AgentMessage.run_id == run.id, AgentMessage.role == "user"
+            )
         ).first()
         data = dict(message.content_json or {}) if message else {}
         if message is None or not data.get("images") or data.get("described"):
@@ -330,7 +372,12 @@ class AgentService:
                     # no draft); publishing still pauses for approval.
                     if run.tool_calls >= run.max_tool_calls:
                         raise AgentConflictError("Agent tool-call limit exceeded")
-                    if self._handle_tool_decision(run, people_step):
+                    self._searching = True
+                    try:
+                        paused = self._handle_tool_decision(run, people_step)
+                    finally:
+                        self._searching = False
+                    if paused:
                         break
                     self.session.commit()
                     continue
@@ -357,8 +404,11 @@ class AgentService:
                         > run.max_total_tokens
                     ):
                         raise AgentConflictError("Agent token budget exceeded")
+                    messages = context.messages
+                    if (run.checkpoint.get("client_context") or {}).get("sky") is True:
+                        messages = [*messages[:-1], SHORT, *messages[-1:]]
                     decision = self.provider.decide(
-                        messages=context.messages,
+                        messages=messages,
                         tools=tool_schemas,
                         checkpoint=self.checkpoints.load(run),
                     )
@@ -911,7 +961,16 @@ class AgentService:
         if tool.name == "find_people":
             card = dict(result.data.get("people_search") or {})
             self._transition(run, RunStatus.OBSERVING)
+            if self._sky(run) and not card.get("count") and not card.get("posts"):
+                who = str(card.get("who") or "").strip() or "这样的人"
+                self._respond_and_complete(run, f"现在还没看到{who}。你认识的人里想到谁，说个名字，我去问。")  # fmt: skip
+                return True
             self._respond_and_complete(run, people_reply(card), content_json=card)
+            return True
+        if result.code == "PROFILE_PATCH_PROPOSED":
+            # the card is right under it: nothing else to say
+            self._transition(run, RunStatus.OBSERVING)
+            self._respond_and_complete(run, PREFILL_HINT)
             return True
         if tool.name == "web_research":
             research = dict(result.data.get("research") or {})
@@ -972,6 +1031,14 @@ class AgentService:
         )
         if put is not None:
             return put
+        context = run.checkpoint.get("client_context") or {}
+        if context.get("sky") is True:
+            to = str(context.get("to") or "")
+            return turn(
+                self.session, user_id=run.user_id, session_id=run.session_id,
+                seq=message.seq, text=message.content,
+                to=uuid.UUID(to) if re.fullmatch(r"[0-9a-f-]{36}", to) else None,
+            )  # fmt: skip
         return hear(
             self.session, user_id=run.user_id, session_id=run.session_id,
             seq=message.seq, text=message.content,
@@ -990,6 +1057,9 @@ class AgentService:
         observation = run.checkpoint.get("last_tool_result") or {}
         reasons = (run.checkpoint.get("intent") or {}).get("reason_codes") or []
         text = self._last_user_text(run).strip()
+        sky = self._sky(run)
+        if sky and not FIND_SOMEONE.search(text):
+            return None
         if "EXPLICIT_PUBLISH_REQUEST" in reasons:
             if not observation:
                 need = _PUBLISH_PREFIX.sub("", text).strip() or text
@@ -1029,7 +1099,7 @@ class AgentService:
         if understood.get("tokens"):
             run.input_tokens += int(understood["tokens"])
         if understood["too_vague"]:
-            return CLARIFY_REPLY
+            return None if sky else CLARIFY_REPLY
         return ToolCallDecision(
             tool_name="find_people",
             arguments={
@@ -1071,6 +1141,9 @@ class AgentService:
         ).first()
         return message.content if message else ""
 
+    # set only while the search they asked for runs: the model itself never gets these tools here
+    _searching = False
+
     _WRITE_TOOLS_AFTER_RESEARCH = frozenset(
         {
             "propose_memory_changes",
@@ -1104,8 +1177,14 @@ class AgentService:
             and (previous.content_json or {}).get("type") == "web_research"
         )
 
+    @staticmethod
+    def _sky(run: AgentRun) -> bool:
+        return (run.checkpoint.get("client_context") or {}).get("sky") is True
+
     def _tool_schemas_for_run(self, run: AgentRun) -> list[dict[str, Any]]:
         schemas = self._base_tool_schemas(run)
+        if self._sky(run) and not self._searching:
+            schemas = [i for i in schemas if i["function"]["name"] not in _SEARCHES]
         if (
             run.checkpoint.get("mode", "CHAT") == "CHAT"
             and run.checkpoint.get("intent_type")

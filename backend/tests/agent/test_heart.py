@@ -24,6 +24,13 @@ from app.core.config import settings
 from tests.agent.test_bump import DAY, Someone, send
 
 
+@pytest.fixture(autouse=True)
+def _on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put away since 12-27 (C.ENABLED); what it must keep to still holds for the day it is back."""
+
+    monkeypatch.setattr(C, "ENABLED", True)
+
+
 class Room:
     def __init__(self, client: TestClient, db: Session, monkeypatch: Any) -> None:
         self.db, tag = db, uuid.uuid4().hex[:3]
@@ -552,3 +559,15 @@ def test_a_memory_set_aside_comes_back(room: Room) -> None:
     assert str(row.id) in str(a.get("/agent/memories"))  # still there
     a.post(path + "?on=false")
     assert used() == [row.id]
+
+
+def test_put_away_nothing_of_it_shows(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = Room(client, db, monkeypatch)
+    monkeypatch.setattr(C, "ENABLED", False)
+    a, b = r.people[:2]
+    assert a.get("/hearts")["room"] is None
+    assert heart.screen(db, r.group)["asks"] is False
+    assert heart.ask_round(db, r.group, by_host=True) == 0 and heart.run_due(db) == 0
+    assert heart.heard(db, uuid.UUID(str(a.id)), [{"id": str(b.id), "name": b.name}], f"想和{b.name}保持联系") is None

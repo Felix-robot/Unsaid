@@ -85,6 +85,29 @@ def slot(a, b, now, hour):
     return d, s, min(e, s + dur)
 
 
+def _open(a, b, d, s):
+    """What to say in place of an hour nobody named: "" when only the day was, 「中午」 when that was.
+    None: an hour was named, or something they have on makes one necessary."""
+
+    if _get(a, "until") or _get(b, "until") or _get(a, "last") or _get(b, "last"):
+        return None
+    on = lambda k: [
+        w for i in _get(a, k) + _get(b, k) for w in i["wins"] if w["date"] == d
+    ]  # noqa: E731
+    named, taken = on("time"), on("block")
+    if not named:
+        return None
+    named = [w for w in named if not (w["s"] <= 9 * 60 and w["e"] >= 21 * 60)]
+    if not named:
+        return None if taken else ""
+    if not all(w.get("part") for w in named):
+        return None
+    w = min((w for w in named if w["s"] <= s < w["e"]), key=lambda w: w["e"] - w["s"], default=None)  # fmt: skip
+    if w is None or any(t["s"] < w["e"] and t["e"] > w["s"] for t in taken):
+        return None
+    return w["part"]
+
+
 def _echo(x, y):
     """「最想看产品怎么用」 after 「讲产品怎么用」 is the same thing said twice."""
 
@@ -127,6 +150,10 @@ def meet(a, b, now):
             how = next(i["text"] for i in _get(a, "last") + _get(b, "last") if i["mins"] == short)  # fmt: skip
             how = how.removeprefix("待").removesuffix("左右")
             return {"ok": True, "must": [first], "notes": rest[1:4], "line": "，".join([first, how, *rest[:1]]) + "。", "sub": "现在就可以开始。", "title": first}  # fmt: skip
+        still = next((i["act"] for i in _get(a, "act") if i.get("still") and not bad(i["act"])), None)  # fmt: skip
+        if still:  # give it back, say where it stands: nobody has to meet for that
+            notes = [i["text"] for i in _get(b, "detail") + _get(a, "detail")][:3]
+            return {"ok": True, "must": [still], "notes": notes[1:], "line": "，".join([still, *notes[:1]]) + "。", "sub": "话带到了。" if any(i.get("tell") for i in _get(a, "act")) else "不用另外约时间。", "title": still}  # fmt: skip
         if act and any(w in act for w in ("认识", "聊")):
             return {"ok": True, "must": [act], "notes": [], "line": f"都愿意{act}。", "sub": "先聊起来，要见面再约时间。", "title": act}  # fmt: skip
         return {
@@ -146,17 +173,30 @@ def meet(a, b, now):
     d, s, e = t
     day = dt.date.fromisoformat(d)
     place = next((i["place"] for i in _get(b, "place") + _get(a, "place")), None)
-    when = day_words(day, now.date()) + hour_words(s)
+    part = _open(a, b, d, s)
+    if part is not None:
+        s = e = None
+    when = day_words(day, now.date()) + (hour_words(s) if s is not None else part)
     end = (
         hour_words(e)[2:] + "前结束"
-        if _get(a, "until") or _get(b, "until") or _get(a, "last") or _get(b, "last")
+        if s is not None
+        and hour_words(e) != hour_words(s)  # five minutes: nothing to say about the end
+        and (_get(a, "until") or _get(b, "until") or _get(a, "last") or _get(b, "last"))
         else ""
     )
     line = (
         when
         + "，"
         + (f"在{place}附近" if place else "")
-        + (act if act and (ONE in act or TWO in act) else f"一起{act}" if act else "见一面")
+        + (
+            act
+            if act and (ONE in act or TWO in act)
+            else ONE + act  # only the one who asked is on the way home
+            if act and act in A and act[0] == "回"
+            else f"一起{act}"
+            if act
+            else "见一面"
+        )
         + ("，" + end if end else "")
     )
     notes = list(
@@ -179,6 +219,7 @@ def meet(a, b, now):
         "date": d,
         "s": s,
         "e": e,
+        **({"part": part} if part else {}),
         "title": act or "见面",
     }
 
@@ -212,8 +253,9 @@ def peace(a, b, now):
         }
     day = dt.date.fromisoformat(t[0])
     w = day_words(day, now.date())
+    part = _open(a, b, t[0], t[1]) if t[1] is not None else None
     if has_time(a) or has_time(b):
-        when = w + hour_words(t[1])
+        when = w + (hour_words(t[1]) if part is None else part)
     else:
         when = "今晚" if w == "今天" else w + "晚上"
     r = {
@@ -225,6 +267,8 @@ def peace(a, b, now):
     }
     if t[1] is not None and (has_time(a) or has_time(b)):
         r.update(date=t[0], s=t[1], e=t[2])
+        if part is not None:
+            r.update(s=None, e=None, **({"part": part} if part else {}))
     return r
 
 
@@ -241,8 +285,9 @@ def team(a, b, now):
     if not t:
         return {"ok": True, "must": [act] if act else [], "notes": notes, "line": f"都愿意聊聊：{what}。", "sub": "先聊清楚，再决定要不要一起。", "title": what}  # fmt: skip
     day = dt.date.fromisoformat(t[0])
-    when = day_words(day, now.date()) + hour_words(t[1])
-    return {"ok": True, "must": [x for x in (when, act) if x], "notes": notes, "line": f"{when}，先聊聊{what}。", "sub": f"{day.month} 月 {day.day} 日", "date": t[0], "s": t[1], "e": min(t[2], t[1] + 60), "title": f"聊聊{what}"}  # fmt: skip
+    part = _open(a, b, t[0], t[1])
+    when = day_words(day, now.date()) + (hour_words(t[1]) if part is None else part)
+    return {"ok": True, "must": [x for x in (when, act) if x], "notes": notes, "line": f"{when}，先聊聊{what}。", "sub": f"{day.month} 月 {day.day} 日", "date": t[0], **({"s": t[1], "e": min(t[2], t[1] + 60)} if part is None else {"s": None, "e": None, "part": part}), "title": f"聊聊{what}"}  # fmt: skip
 
 
 def _named(items, me, you):

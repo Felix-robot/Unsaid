@@ -529,6 +529,7 @@ def _result(
     room = ensure_default_room(session, community)
     session.commit()
     session.refresh(membership)
+    session.refresh(community)
     if notify_feishu and status == "JOINED":
         try:
             from app.community.skills_service import notify_feishu_member_joined
@@ -538,23 +539,6 @@ def _result(
             )
         except Exception:
             pass
-    if status == "JOINED":
-        try:
-            from app.messaging.tiro_reply import post_tiro_welcome
-
-            post_tiro_welcome(
-                session,
-                community=community,
-                room_id=room.id,
-                user_id=user_id,
-                joined_key=str(membership.joined_at or membership.id),
-            )
-        except Exception:
-            logger.warning("Tiro welcome failed", exc_info=True)
-            session.rollback()
-        # the welcome commits: load these again for the response
-        session.refresh(membership)
-        session.refresh(community)
     names, total = contacts_in_community(
         session, community_id=community.id, user_id=user_id
     )

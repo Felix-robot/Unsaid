@@ -1,4 +1,4 @@
-/* Sign-in, sign-up and password pages in the V9 look (wordmark, the cast of bots, the plain form).
+/* Sign-in, sign-up and password pages on the night side of the felt planet (Night.tsx).
    Accounts are email + password for this release; SMS and Apple sign-in come later. */
 import "./auth.css"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -14,11 +14,9 @@ import {
 import type { EmailCodeRequest, UserRegister } from "@/client"
 import { LoginService, UsersService } from "../api/authCalls"
 import { usePublicConfig } from "../api/config"
-import { BotPic, type BotPicId } from "../core/botpic"
 import { Ico } from "../core/icons"
 import { errorText } from "../core/kit"
 import { closeLayer, openLayer } from "../core/layers"
-import { reduce } from "../core/motion"
 import { TirosSurface } from "../core/surface"
 import {
   clearGooglePending,
@@ -29,186 +27,30 @@ import {
   useGoogleCredential,
 } from "./google"
 import { CONTACT, LEGAL_VERSION } from "./legalMeta"
+import { Night } from "./Night"
 import { OrgButtons, OrgReturn, useOrgSend } from "./org"
+import { Wordmark } from "./Wordmark"
 
-const WORD = [
-  "M12 21C30 15 52 15 72 18",
-  "M42 19C41 40 41 60 43 80",
-  "M93 43V80",
-  "M118 43V80",
-  "M118 59C120 47 131 41 145 43",
-  "M196 61A19 19 0 1 1 158 61A19 19 0 1 1 196 61",
-  "M246 47C240 40 223 40 219 49C215 58 245 60 244 71C243 82 221 84 212 75",
-]
-
-/** the wordmark: each letter one or two strokes, drawn in writing order once per install */
-export function Wordmark({ cls = "" }: { cls?: string }) {
-  const id = useMemo(() => `wm${Math.random().toString(36).slice(2, 8)}`, [])
-  const [mode] = useState(() => {
-    let seen = false
-    try {
-      seen =
-        JSON.parse(localStorage.getItem("tiros-fx") || "{}").wordmark === true
-      if (!seen)
-        localStorage.setItem("tiros-fx", JSON.stringify({ wordmark: true }))
-    } catch {
-      seen = true
-    }
-    return seen || reduce() ? "done" : "write"
-  })
-  const [glint, setGlint] = useState(false)
-  useEffect(() => {
-    if (mode !== "write") return
-    const t = window.setTimeout(() => setGlint(true), 1500)
-    return () => window.clearTimeout(t)
-  }, [mode])
-  return (
-    <svg
-      className={`wordmark ${cls} ${mode}${glint ? " glint" : ""}`}
-      viewBox="0 0 258 96"
-      role="img"
-      aria-label="Tiros"
-    >
-      <defs>
-        <mask id={`${id}m`} maskUnits="userSpaceOnUse">
-          <g
-            fill="none"
-            stroke="#fff"
-            strokeWidth={15}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            {WORD.map((d) => (
-              <path key={d} d={d} />
-            ))}
-          </g>
-          <circle cx={93} cy={23} r={8.6} fill="#fff" />
-        </mask>
-        <linearGradient id={`${id}g`} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#fff" stopOpacity="0" />
-          <stop offset=".5" stopColor="#fff" stopOpacity=".9" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <g
-        className="wm-ink"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={15}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {WORD.map((d, i) => (
-          <path
-            key={d}
-            className="wm-s"
-            style={{ ["--i" as string]: i }}
-            pathLength={1}
-            d={d}
-          />
-        ))}
-      </g>
-      <circle className="wm-dot" cx={93} cy={23} r={8.6} fill="currentColor" />
-      <g mask={`url(#${id}m)`}>
-        <rect
-          className="wm-glint"
-          x={-120}
-          y={0}
-          width={90}
-          height={96}
-          fill={`url(#${id}g)`}
-        />
-      </g>
-    </svg>
-  )
-}
-
-/* the cast: pictures rendered from these looks (core/botpic.tsx) */
-const CAST: {
-  pic: BotPicId
-  size: number
-  x: number
-  y: number
-  rot: number
-  brand?: boolean
-}[] = [
-  {
-    pic: "blob",
-    size: 132,
-    x: -148,
-    y: 138,
-    rot: -10,
-  },
-  {
-    pic: "clover",
-    size: 118,
-    x: 150,
-    y: 116,
-    rot: 12,
-  },
-  {
-    pic: "cat",
-    size: 70,
-    x: -34,
-    y: 54,
-    rot: -6,
-  },
-  {
-    pic: "pebble",
-    size: 100,
-    x: -104,
-    y: 288,
-    rot: -5,
-  },
-  {
-    pic: "ghost",
-    size: 90,
-    x: 118,
-    y: 282,
-    rot: 7,
-  },
-  { pic: "brand", size: 156, x: 8, y: 196, rot: 0, brand: true },
-]
-
-function Cast() {
-  return (
-    <div className="lg-cast" aria-hidden="true">
-      {CAST.map((c, i) => (
-        <span
-          key={c.pic}
-          className="lg-bot in"
-          style={{
-            ["--x" as string]: `${c.x}px`,
-            ["--y" as string]: `${c.y}px`,
-            ["--r" as string]: `${c.rot}deg`,
-            ["--bs" as string]: `${c.size}px`,
-            zIndex: c.brand ? 5 : i,
-          }}
-        >
-          <span className="lg-sq">
-            <BotPic id={c.pic} size={c.size} phase={(i * 0.37) % 1} />
-          </span>
-        </span>
-      ))}
-    </div>
-  )
-}
+/* said when the button is pressed with the box empty; the row lights up too */
+const TICK = "请先勾选下面这个框"
 
 function Check({
   on,
   set,
   label,
+  miss,
   children,
 }: {
   on: boolean
   set: (v: boolean) => void
   label: string
+  miss?: boolean
   children: ReactNode
 }) {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: tapping the sentence also ticks the box (the button itself is the keyboard target)
     <div
-      className="lg-agree"
+      className={`lg-agree${miss && !on ? " nudge" : ""}`}
       onClick={(e) => {
         const t = e.target as HTMLElement
         if (!t.closest("button")) set(!on)
@@ -258,9 +100,17 @@ export function LegalLinks() {
   )
 }
 
-function Agree({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+function Agree({
+  on,
+  set,
+  miss,
+}: {
+  on: boolean
+  set: (v: boolean) => void
+  miss: boolean
+}) {
   return (
-    <Check on={on} set={set} label="同意用户协议和隐私政策">
+    <Check on={on} set={set} miss={miss} label="同意用户协议和隐私政策">
       我已阅读并同意 <LegalLinks />
     </Check>
   )
@@ -323,20 +173,19 @@ function PasswordField({
 
 function AuthFrame({
   children,
-  cast = true,
   label,
 }: {
   children: ReactNode
-  cast?: boolean
   label: string
 }) {
   return (
     <TirosSurface>
-      <section className="login" aria-label={label}>
-        <div className="lg-top">
-          <Wordmark cls="lg-wm" />
-        </div>
-        {cast ? <Cast /> : <div className="lg-cast" />}
+      <section className="login wool" aria-label={label}>
+        <Night small>
+          <h1 className="wo-name">
+            <Wordmark cls="lg-wm" />
+          </h1>
+        </Night>
         {children}
       </section>
     </TirosSurface>
@@ -505,7 +354,7 @@ export function LoginPage() {
       return
     }
     if (!agreed) {
-      setErr("请先阅读并同意用户协议和隐私政策")
+      setErr(TICK)
       return
     }
     m.mutate()
@@ -545,6 +394,7 @@ export function LoginPage() {
         </p>
         <Agree
           on={agreed}
+          miss={err === TICK}
           set={(v) => {
             setAgreed(v)
             clearErr()
@@ -581,7 +431,6 @@ function GoogleConsent({
   onCancel: () => void
 }) {
   const [agreed, setAgreed] = useState(false)
-  const [abroad, setAbroad] = useState(false)
   const [err, setErr] = useState("")
   const google = useGoogleCredential(setErr)
   const org = useOrgSend(setErr)
@@ -593,11 +442,7 @@ function GoogleConsent({
     e.preventDefault()
     setErr("")
     if (!agreed) {
-      setErr("请先确认年满 18 周岁，并阅读同意用户协议和隐私政策")
-      return
-    }
-    if (!abroad) {
-      setErr("Tiros 的服务器在中国香港，需要你单独同意后才能注册")
+      setErr(TICK)
       return
     }
     const consent = { terms_version: LEGAL_VERSION, cross_border_consent: true }
@@ -619,23 +464,15 @@ function GoogleConsent({
       </p>
       <Check
         on={agreed}
+        miss={err === TICK}
         set={(v) => {
           setAgreed(v)
           clearErr()
         }}
-        label="确认年满 18 周岁并同意用户协议和隐私政策"
+        label="同意用户协议和隐私政策"
       >
-        我已年满 18 周岁，已阅读并同意 <LegalLinks />
-      </Check>
-      <Check
-        on={abroad}
-        set={(v) => {
-          setAbroad(v)
-          clearErr()
-        }}
-        label="单独同意个人信息存储在中国香港"
-      >
-        单独同意：我的个人信息存储在位于中国香港的服务器上（见隐私政策「存储地点和跨境」）
+        我已阅读并同意 <LegalLinks />
+        ，信息存在中国香港的服务器上
       </Check>
       <button
         type="submit"
@@ -680,7 +517,6 @@ function EmailSignup() {
   const [pw, setPw] = useState("")
   const [pwTouched, setPwTouched] = useState(false)
   const [agreed, setAgreed] = useState(false)
-  const [abroad, setAbroad] = useState(false)
   const [err, setErr] = useState("")
   const m = useMutation({
     mutationFn: async () => {
@@ -751,11 +587,7 @@ function EmailSignup() {
       return
     }
     if (!agreed) {
-      setErr("请先确认年满 18 周岁，并阅读同意用户协议和隐私政策")
-      return
-    }
-    if (!abroad) {
-      setErr("Tiros 的服务器在中国香港，需要你单独同意后才能注册")
+      setErr(TICK)
       return
     }
     m.mutate()
@@ -836,23 +668,15 @@ function EmailSignup() {
         </p>
         <Check
           on={agreed}
+          miss={err === TICK}
           set={(v) => {
             setAgreed(v)
             clearErr()
           }}
-          label="确认年满 18 周岁并同意用户协议和隐私政策"
+          label="同意用户协议和隐私政策"
         >
-          我已年满 18 周岁，已阅读并同意 <LegalLinks />
-        </Check>
-        <Check
-          on={abroad}
-          set={(v) => {
-            setAbroad(v)
-            clearErr()
-          }}
-          label="单独同意个人信息存储在中国香港"
-        >
-          单独同意：我的个人信息存储在位于中国香港的服务器上（见隐私政策「存储地点和跨境」）
+          我已阅读并同意 <LegalLinks />
+          ，信息存在中国香港的服务器上
         </Check>
         <button
           type="submit"

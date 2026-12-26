@@ -11,6 +11,7 @@ from pathlib import Path
 
 LOCAL = Path(__file__).resolve().parents[2] / ".local"
 HOST, SAVED = "host@example.com", LOCAL / "room.txt"
+SAYS = ("计算机大三，做前端，写过两个小程序", "做嵌入式，会画电路板", "学新闻，会剪视频")
 PORT = int(os.environ.get("PORT", "8000"))
 if SAVED.exists():
     code, password = SAVED.read_text().split()
@@ -49,13 +50,14 @@ def first_time() -> tuple[str, str]:
         return client.post("/api/v1/login/access-token", data={"username": mail, "password": password}).json()["access_token"]  # fmt: skip
 
     host = login(HOST)
-    room = call(host, "POST", "/communities", {"name": "碰一下"})["id"]
+    room = call(host, "POST", "/communities", {"name": "Tiros"})["id"]
     code = call(host, "GET", f"/communities/{room}/invite-code")["code"]
     settings.STAGE_CODES = code
     for i in range(len(people)):
         one = login(f"demo{i + 1}@example.com")
         call(one, "POST", f"/invite-codes/{code}:join")
-        call(one, "POST", "/hearts/consent", {"yes": True})
+        page = {"handle": f"demo{i + 1}{uuid.uuid4().hex[:8]}", "display_name": people[i], "headline": SAYS[i]}
+        call(one, "PUT", "/profiles/me/public", {**page, "visibility": "PUBLIC", "search_visible": True, "recommend_visible": True})  # fmt: skip
     SAVED.write_text(f"{code} {password}")
     SAVED.chmod(0o600)
     return code, password

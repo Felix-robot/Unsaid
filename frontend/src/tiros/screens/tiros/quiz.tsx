@@ -154,7 +154,7 @@ export function ProfileQuiz({
       <p className="qz-use">
         保存后写进你的名片，用来帮你在群里和 Tiro
         找人；你所在社群的管理员整理人才库时也能看到。
-        随时可以在「我」里修改，或在设置里关掉推荐。
+        随时可以点左上角的头像那行修改，或在「设置 › 隐私」里关掉推荐。
       </p>
       <button
         type="button"

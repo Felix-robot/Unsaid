@@ -70,6 +70,7 @@ from app.agent.set_aside import aside_ids, set_aside
 from app.agent.state_machine import TERMINAL_STATUSES, RunStatus
 from app.api.deps import CurrentUser, SessionDep
 from app.api.sse import Batch, Frame, event_stream_response
+from app.bump import things
 from app.bump.service import post_daily
 from app.core.ai_label import AI_GENERATED, AI_HEADER
 from app.core.config import settings
@@ -210,6 +211,10 @@ def owned_run(session: Session, *, run_id: uuid.UUID, user_id: uuid.UUID) -> Age
 def create_agent_session(
     payload: AgentSessionCreate, session: SessionDep, current_user: CurrentUser
 ) -> Any:
+    if payload.thing:
+        return things.open_talk(
+            session, user_id=current_user.id, thing=payload.thing, about=payload.about
+        )
     return AgentService(session).create_session(
         user_id=current_user.id, title=payload.title
     )

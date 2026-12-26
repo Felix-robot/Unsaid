@@ -14,6 +14,7 @@ import { Ico, type IconName } from "./icons"
 import { reduce, SPRING, spring } from "./motion"
 import { routeKey, useNav, useRoute } from "./nav"
 import { colorFor, firstChar } from "./util"
+import { HoldTalk, useVoice } from "./voice"
 
 /* ---------------- toolbar ---------------- */
 export function Hdr({
@@ -78,36 +79,19 @@ export function TitlePill({ t, s }: { t: ReactNode; s?: ReactNode }) {
   )
 }
 
-/** the global menu opens the account drawer; set by the app shell */
-export const shell = { openDrawer: (_from?: number) => {} }
-
-export function MenuBtn() {
-  return (
-    <button
-      type="button"
-      className="circle glass menu-btn"
-      aria-label="菜单"
-      aria-haspopup="dialog"
-      onClick={() => shell.openDrawer()}
-    >
-      <Ico n="menu" />
-    </button>
-  )
-}
-
-/** root toolbar: [menu] [centre] [contextual action] */
+/** root toolbar: [action] [centre] [contextual action] */
 export function RootHdr({
+  left,
   center,
   right,
   cls = "",
 }: {
+  left?: ReactNode
   center?: ReactNode
   right?: ReactNode
   cls?: string
 }) {
-  return (
-    <Hdr l={<MenuBtn />} c={center} r={right ?? <Ph />} cls={`root ${cls}`} />
-  )
+  return <Hdr l={left} c={center} r={right ?? <Ph />} cls={`root ${cls}`} />
 }
 
 /** pushed page toolbar: [back] [title] [action] */
@@ -768,11 +752,16 @@ export function Composer({
   draftKey,
   mentions,
   panel,
+  onFocus,
+  talk,
 }: {
   placeholder: string
   label?: string
   /** return false (or a promise of false) to keep the text */
   onSend: (text: string) => unknown
+  onFocus?: () => void
+  /** hold to talk where 发送 is while the field is empty */
+  talk?: boolean
   onPlus?: (anchor: HTMLButtonElement) => void
   plusLabel?: string
   max?: number
@@ -888,10 +877,34 @@ export function Composer({
     e?.preventDefault()
     const v = text.trim()
     if ((!v && !canSendEmpty) || disabled) return
+    calm()
     const keep = await onSend(v)
     if (keep === false) return
     setText("")
     delete nav.drafts[key]
+  }
+  /* what was heard stands in the field for a moment before it goes: a wrong word can still be caught */
+  const voice = useVoice(!!talk)
+  const [soon, setSoon] = useState(false)
+  const going = useRef(0)
+  const calm = () => {
+    window.clearTimeout(going.current)
+    setSoon(false)
+  }
+  const go = useRef(send)
+  go.current = send
+  useEffect(() => () => window.clearTimeout(going.current), [])
+  const heard = (s: string, edit: boolean) => {
+    const v = s.slice(0, max)
+    setText(v)
+    nav.drafts[key] = v
+    onFocus?.()
+    if (edit) {
+      ta.current?.focus()
+      return
+    }
+    setSoon(true)
+    going.current = window.setTimeout(() => void go.current(), 2000)
   }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (open && !e.nativeEvent.isComposing) {
@@ -990,12 +1003,17 @@ export function Composer({
           enterKeyHint="send"
           value={text}
           onChange={(e) => {
+            calm()
             setText(e.target.value)
             nav.drafts[key] = e.target.value
             look()
           }}
           onSelect={look}
-          onFocus={panel ? () => setPanelOpen(false) : undefined}
+          onPointerDown={calm}
+          onFocus={() => {
+            if (panel) setPanelOpen(false)
+            onFocus?.()
+          }}
           onBlur={() => setAt(null)}
           onKeyDown={onKey}
           aria-controls={open ? "mention-pick" : undefined}
@@ -1021,14 +1039,23 @@ export function Composer({
             <Ico n={panelOpen ? "keyboard" : "smile"} />
           </button>
         ) : null}
-        <button
-          className="send"
-          type="submit"
-          aria-label="发送"
-          disabled={disabled || (!text.trim() && !canSendEmpty)}
-        >
-          <Ico n="up" />
-        </button>
+        {soon ? (
+          <div className="talk-tip soon" role="status">
+            马上发出，点文字可以改
+          </div>
+        ) : null}
+        {voice && !disabled && !text && !canSendEmpty ? (
+          <HoldTalk onText={heard} />
+        ) : (
+          <button
+            className="send"
+            type="submit"
+            aria-label="发送"
+            disabled={disabled || (!text.trim() && !canSendEmpty)}
+          >
+            <Ico n="up" />
+          </button>
+        )}
       </div>
     </form>
   )

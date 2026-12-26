@@ -60,7 +60,8 @@ export function DailyAsk({
   if (now.text)
     return (
       <p className="bp-past">
-        记下了：{now.text}。{now.share ? "认识的人能看到" : "只有你能看到"}
+        记下了：{now.text}
+        {now.share ? "。认识的人能看到" : ""}
         <button
           type="button"
           className="bp-swap press"
@@ -96,11 +97,9 @@ export function DailyAsk({
         aria-label="自己填"
         onChange={(e) => setOwn(e.target.value)}
       />
-      <p className="qz-use">
-        {said
-          ? "让认识的人看到，他们的 Tiro 就能拿这个来约你。"
-          : "默认只留在你这儿。"}
-      </p>
+      {said ? (
+        <p className="qz-use">让认识的人看到，他们的 Tiro 就能拿这个来约你。</p>
+      ) : null}
       <div className="row2">
         <button
           type="button"

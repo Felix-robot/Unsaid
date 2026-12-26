@@ -4,8 +4,9 @@
    overshoot). Text comes after the window has settled. The layer takes every touch, so nothing underneath can be
    triggered; the touch indicator only shows how a control is used. State: idle → entering → focus → moving → leaving.
 
-   Shown once per account on this device (localStorage, keyed by user id), after the Tiros page has laid out. Two
-   steps: people at an event have a minute. Writing an introduction is offered on the page itself, never required.
+   Shown once per account on this device (localStorage, keyed by user id), after the Tiros page has laid out. Three
+   short steps: people at an event have a minute. Someone who came in by a group's code writes a line about themselves
+   next (guide.tsx useJoinedGroup), and the group opens once the card is confirmed.
    Styles: .coach / .co-* in styles/tiros.css (V9, unchanged). */
 import type { PublicProfileView } from "@/client"
 import { authFetch } from "../../api/base"
@@ -31,16 +32,24 @@ interface Geo {
 
 const STEPS: Step[] = [
   {
-    t: "有话先跟 Tiro 说",
-    d: "说不清的、不好开口的都行。它先听，不会自己跑去告诉别人。想问谁，带哪几句你先点头，还可以先不说是你。",
-    sel: [".tiros-scr .dock .inbox"],
+    t: "说一句，它就去办",
+    d: "什么都能问，心事也能说。要找别人，它先给你看，你点头就去。",
+    sel: [".sky-scr .dock .inbox"],
     pad: 6,
   },
   {
-    t: "别人在这儿",
-    d: "「消息」里是群聊和私信，「我」里有日历和设置。对方有回话，Tiro 会在这一页告诉你。",
-    sel: [".tab[data-tab=msgs]", ".tab[data-tab=mine]"],
-    pad: 4,
+    t: "群聊在这颗月亮上",
+    d: "加入的群都在这儿，一间小屋是一个群。在群里 @Tiro，它帮你找人。",
+    sel: ['.w-spot[data-spot="moon"]'],
+    pad: 2,
+    round: true,
+  },
+  {
+    t: "定下来的事在日历里",
+    d: "两边都点头，日子就自己写进来。",
+    sel: ['.w-spot[data-spot="cal"]'],
+    pad: 2,
+    round: true,
   },
 ]
 
@@ -70,6 +79,7 @@ function setDone(uid: string, v: boolean) {
   }
 }
 
+const WAIT = "tiros.afterCard"
 const phone = () => document.querySelector<HTMLElement>(".phone")
 
 class CoachCtl {
@@ -90,7 +100,33 @@ class CoachCtl {
   private leave() {
     const r = this.after
     this.after = null
-    if (r) void this.nav?.push(r)
+    if (r) this.wait(r)
+  }
+  /* kept for this visit, so a reload in between does not lose the group */
+  private goal: Route | null = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(WAIT) || "null") as Route | null
+    } catch {
+      return null
+    }
+  })()
+  private subs = new Set<() => void>()
+  watch = (f: () => void) => {
+    this.subs.add(f)
+    return () => {
+      this.subs.delete(f)
+    }
+  }
+  waiting = () => this.goal
+  wait(r: Route | null) {
+    this.goal = r
+    try {
+      if (r) sessionStorage.setItem(WAIT, JSON.stringify(r))
+      else sessionStorage.removeItem(WAIT)
+    } catch {
+      /* this page only */
+    }
+    for (const f of this.subs) f()
   }
   i = 0
   el: HTMLDivElement | null = null
@@ -164,7 +200,7 @@ class CoachCtl {
       !nav.stack.length &&
       !nav.busy &&
       !layerKind() &&
-      !!document.querySelector(".tiros-scr .dock .inbox")
+      !!document.querySelector(".sky-scr .dock .inbox")
     )
   }
 
@@ -406,7 +442,11 @@ class CoachCtl {
     const skip = mk("button", "co-skip", "跳过引导")
     skip.type = "button"
     skip.dataset.co = "skip"
-    const next = mk("button", "co-next press", last ? "开始使用" : "下一步")
+    const next = mk(
+      "button",
+      "co-next press",
+      last && !this.after ? "开始使用" : "下一步",
+    )
     next.type = "button"
     next.dataset.co = "next"
     if (last) acts.append(next)

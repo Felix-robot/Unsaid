@@ -56,17 +56,19 @@ def listing(session: Session, user_id: uuid.UUID, today: dt.date) -> list[dict[s
         out.append(
             {
                 "id": str(bump.id), "own": False, "date": r["date"], "s": r.get("s"), "e": r.get("e"),
+                "part": r.get("part"),  # 「中午」: nobody named an hour
                 "title": what if name in what else f"和{name}{what}",
                 "peer": {"user_id": str(peer), "name": names[peer][0]},
             }
         )  # fmt: skip
-    return sorted(out, key=lambda x: (x["date"], -1 if x["s"] is None else x["s"]))
+    return sorted(out, key=lambda x: (x["date"], (rules.span(x) or (-1,))[0]))
 
 
 def said(item: dict[str, Any], today: dt.date) -> str:
     when = rules.day_words(dt.date.fromisoformat(item["date"]), today)
     if item["s"] is not None:
         when += rules.hour_words(item["s"])
+    when += item.get("part") or ""
     gap = "" if item["title"].startswith("有「") else " "
     return f"{when}{gap}{item['title']}"
 
@@ -85,10 +87,8 @@ def clash(
         for w in wins:
             if w["date"] != item["date"]:
                 continue
-            start = item["s"]
-            if start is None or (
-                start < w["e"] and (item["e"] or start + 60) > w["s"]
-            ):  # fmt: skip
+            taken = rules.span(item)
+            if taken is None or taken[0] < w["e"] and taken[1] > w["s"]:
                 title = item["title"]
                 return said({**item, "title": f"有「{title}」"}, today)
     return ""
@@ -116,7 +116,7 @@ _SEE = re.compile(
 )
 _DATE = re.compile(r"(?:(\d{1,2})月)?(\d{1,2})[号日]")
 _WORDS = re.compile(
-    r"大后天|今天|今晚|今儿|明天|明晚|明儿|后天|(?:下下|下|这|本)?个?(?:周|星期|礼拜)[一二三四五六日天末]"
+    r"大后天|元旦|今天|今晚|今儿|明天|明晚|明儿|后天|(?:下下|下|这|本)?个?(?:周|星期|礼拜)[一二三四五六日天末]"
 )
 
 

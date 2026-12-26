@@ -1,15 +1,23 @@
-/* Tiros (root tab): the Personal Agent conversation. V9 header (menu · the bot and its name · records; calls are not in this release),
+/* Tiros (root tab): the Personal Agent conversation, in front of the world (screens/world). While one talks the world
+   is out of focus; a tap on empty space folds the talk down to the input and the world is there again.
    the feed with day separators, and the composer. Messages, runs, research, memory proposals and find-people
    results all come from the Agent API; a run in progress shows in place and makes the agent look busy. */
 import { useQueryClient } from "@tanstack/react-query"
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react"
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import type {
   AgentMessagePublic,
   MemoryProposalPublic,
   WebResearchCard,
 } from "@/client"
-import { useOpenBumps } from "../../api/bumps"
-import { AgentAv } from "../../core/bot"
+import { bk, useOpenBumps } from "../../api/bumps"
+import { useHearts } from "../../api/hearts"
+import { useSky, wording } from "../../api/sky"
 import {
   Blank,
   Circle,
@@ -17,12 +25,13 @@ import {
   ErrorBlank,
   Hdr,
   Loading,
-  MenuBtn,
 } from "../../core/kit"
 import { toast } from "../../core/layers"
-import { reduce } from "../../core/motion"
 import { useNav } from "../../core/nav"
+import { useRise } from "../../core/rise"
 import { dayLabel, startOfDay, toMs } from "../../core/util"
+import { MenuBtn } from "../contacts/Mine"
+import { setWorld, useWorld } from "../world/state"
 import {
   BumpAgain,
   BumpCard,
@@ -35,7 +44,13 @@ import {
   CalendarBtn,
 } from "./bump"
 import { DailyAsk, type DailyCard } from "./daily"
-import { useCurrentSession, useMessages, useProposals, useQuota } from "./data"
+import {
+  feelingOf,
+  useCurrentSession,
+  useMessages,
+  useProposals,
+  useQuota,
+} from "./data"
 import {
   InsightNote,
   PendingRun,
@@ -49,6 +64,7 @@ import {
   MIN_INTRO,
   ProfileNudge,
   useFirstRunGuide,
+  useJoinedGroup,
   useProfileIncomplete,
 } from "./guide"
 import {
@@ -63,7 +79,15 @@ import {
 import { useAgentIdentity } from "./look"
 import { MatchCard } from "./match"
 import { Md } from "./md"
-import { PicStrip, picMenu, SentPics, usePics, userParts } from "./pics"
+import {
+  PicStrip,
+  picMenu,
+  plainAsk,
+  SentPics,
+  usePics,
+  userParts,
+} from "./pics"
+import { OfferAsk, type PlanCard, PlanDraft } from "./plan"
 import { ProfileQuiz, type QuizCard, useQuizNudge } from "./quiz"
 import { ResearchCard } from "./research"
 import { discard, resend, retry, send, useRuns } from "./runs"
@@ -72,12 +96,11 @@ import { discard, resend, retry, send, useRuns } from "./runs"
 const retryPrompt = (q: string) =>
   /帮我查|查一下|搜一下|检索|上网查/.test(q) ? q : `帮我查一下：${q}`
 
-/** ways into talking something over with one's own Tiro; the server knows them (bump/inner.py MIND) */
+/** ways in, one for each kind of thing Tiro does: meet, a favour, a word to someone, just talking */
 const OPENERS = [
-  "想见 TA，又怕打扰",
-  "那句话，我想了很久",
-  "不知道我们现在算什么",
-  "其实很想拒绝",
+  "想约个人吃饭",
+  "想请人帮个忙",
+  "有句话不知道怎么跟 TA 说",
   "只是想说说",
 ]
 
@@ -92,12 +115,65 @@ const ON_MY_MIND =
 const ABOUT_SOMEONE =
   /(想|要|帮我|替我|去)(约|喊|叫|问)|和好|说开|^(?!.*我是)(?=.{0,60}$).*(想|要|能不能|帮我)(跟|让|请|拉|陪|帮|教|送|接|替|借|把|给).{1,20}(借|还|教|学|帮|陪|送|接|替|买|卖|带|做|看|听|讲|拍|去|来)/
 
+/** what one might say, one at a time; it holds still while the field is in use */
+const HINTS = [
+  "今天有什么想说的？",
+  "想约谁，做点什么？",
+  "有事想请谁帮忙？",
+  "有句话想带给谁？",
+]
+function useHints(still: boolean) {
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    if (still) return
+    let swap = 0
+    const id = window.setInterval(() => {
+      const f = document.querySelector(".sky-scr .dock textarea")
+      if (document.hidden || !f || f === document.activeElement) return
+      f.classList.add("ph-out")
+      swap = window.setTimeout(() => {
+        setI((n) => (n + 1) % HINTS.length)
+        f.classList.remove("ph-out")
+      }, 450)
+    }, 5200)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(swap)
+      document
+        .querySelector(".sky-scr .dock textarea")
+        ?.classList.remove("ph-out")
+    }
+  }, [still])
+  return HINTS[i]
+}
+
+const HEARD = "tiros:heard"
+const heard = (id: string) => {
+  try {
+    return localStorage.getItem(HEARD) === id
+  } catch {
+    return false
+  }
+}
+const hear = (id: string) => {
+  try {
+    localStorage.setItem(HEARD, id)
+  } catch {
+    /* no storage: it is said again next time */
+  }
+}
+
 export function TirosScreen() {
   const nav = useNav()
   const qc = useQueryClient()
   const pics = usePics()
   const agent = useAgentIdentity()
-  const { session, sid, q: sessions } = useCurrentSession()
+  const { talk, say, thing } = useWorld()
+  const main = useCurrentSession()
+  const sessions = main.q
+  const own = thing ? sessions.data?.find((s) => s.id === thing) : undefined
+  const session = own ?? main.session
+  const sid = session?.id ?? null
   const msgs = useMessages(sid)
   const pendingP = useProposals("PENDING")
   const approvedP = useProposals("APPROVED")
@@ -106,13 +182,22 @@ export function TirosScreen() {
   const { runs, out } = useRuns()
   const scroll = useRef<HTMLDivElement>(null)
   const incomplete = useProfileIncomplete()
-  useQuizNudge(sid, incomplete !== null)
+  useQuizNudge(main.sid, incomplete !== null)
   useFirstRunGuide()
+  const hint = useHints(talk)
+  const sky = useSky().data
+  const setTalk = (on: boolean) => {
+    if (on !== talk) setWorld({ talk: on })
+    if (!on) (document.activeElement as HTMLElement | null)?.blur()
+  }
 
   const all: AgentMessagePublic[] = msgs.data
     ? [...msgs.data.pages].reverse().flat()
     : []
-  const mine = out.filter((o) => o.sessionId === sid)
+  /* the stored copy may be here before the sending ends: one bubble, not two */
+  const stored = new Set(all.map((m) => m.client_message_id))
+  const mine = out.filter((o) => o.sessionId === sid && !stored.has(o.cmid))
+  const rise = useRise(scroll, sid ?? "", talk && (!sid || !!msgs.data))
   const working =
     Object.values(runs).some(
       (r) => r.sessionId === sid && (r.live || r.busy),
@@ -125,10 +210,10 @@ export function TirosScreen() {
     shown: false,
   })
   /* h: the feed's height last handled; keep: distance from the bottom to hold while older messages load */
-  const pin = useRef({ h: 0, keep: -1, opened: 0 })
+  const pin = useRef({ h: 0, keep: -1 })
   const stick = useRef(true)
   const sending = mine.length > 0
-  const tail = `${all.length}:${mine.length}:${working}`
+  const tail = `${all.length}:${mine.length}:${working}:${talk}`
   useLayoutEffect(() => {
     const sc = scroll.current
     const was = seen.current
@@ -146,14 +231,13 @@ export function TirosScreen() {
       sc.scrollTop = sc.scrollHeight - p.keep
       p.keep = -1
     } else if (fresh || near) {
-      if (fresh || reduce()) sc.scrollTop = sc.scrollHeight
-      else sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" })
+      sc.scrollTop = sc.scrollHeight
     }
-    if (fresh) p.opened = performance.now()
     p.h = (sc.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
-    seen.current = { sid, tail, shown: tail !== "0:0:false" }
-  }, [sid, tail, sending])
+    seen.current = { sid, tail, shown: talk && !tail.startsWith("0:0:false") }
+  }, [sid, tail, sending, talk])
   /* cards fill in after they arrive (results, sources): stay at the end if the user was there */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rise is a ref
   useEffect(() => {
     const sc = scroll.current
     const feed = sc?.firstElementChild as HTMLElement | null | undefined
@@ -174,9 +258,8 @@ export function TirosScreen() {
         sc.scrollHeight - grew - sc.scrollTop - sc.clientHeight > 240
       )
         return
-      if (reduce() || performance.now() - p.opened < 1500)
-        sc.scrollTop = sc.scrollHeight
-      else sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" })
+      sc.scrollTop = sc.scrollHeight
+      rise.current?.flush()
     })
     ro.observe(feed)
     /* only the user's own scrolling lets go of the end (a smooth scroll still under way does not) */
@@ -194,6 +277,43 @@ export function TirosScreen() {
     }
   }, [])
 
+  /* just joined a group: a line about oneself first, then the group */
+  const waiting = useJoinedGroup(incomplete, true)
+
+  /* an answer that came while the talk was folded */
+  const latest = [...all].reverse().find((m) => m.role === "assistant")
+  const lastId = latest?.id
+  const read = useRef<string | undefined>(undefined)
+  const loaded = sessions.isSuccess && (!sid || !!msgs.data)
+  /* "" = nothing had been said yet, so the very first message is news too */
+  /* 散场那句话 may have come before the app was opened: it is news until this phone has shown it */
+  /* put away (backend heart_config ENABLED): no room, and an old question stays quiet */
+  const hearts = useHearts()
+  const heart =
+    !!hearts.data?.room &&
+    latest === all[all.length - 1] &&
+    /^heart_(ask|match|recap)$/.test(
+      String((latest?.content_json as { type?: string } | null)?.type ?? ""),
+    )
+  if (
+    loaded &&
+    !own &&
+    (talk || (read.current === undefined && !hearts.isPending))
+  )
+    read.current =
+      !talk && heart && lastId && !heard(lastId) ? "" : (lastId ?? "")
+  useEffect(() => {
+    if (talk && !own && heart && lastId) hear(lastId)
+  }, [talk, own, heart, lastId])
+  const fresh =
+    !!lastId && read.current !== undefined && read.current !== lastId
+  /* a feeling's talk has its own last word: it is not news for the main one */
+  /* the cards and the world move together */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new last message, or the end of the work, is the reason
+  useEffect(() => {
+    if (lastId) void qc.invalidateQueries({ queryKey: bk.all })
+  }, [lastId, working, qc])
+
   const openBumps = useOpenBumps()
   const name = agent.name
   const head = (
@@ -205,22 +325,26 @@ export function TirosScreen() {
         </div>
       }
       c={
-        <button
-          type="button"
-          className="pa-head"
-          aria-label={`${name}，形象、人设与记忆`}
-          onClick={() => void nav.push({ n: "agent" })}
-        >
-          <AgentAv look={agent.look} size={64} cls="pa" name={name} />
-          <b>{name}</b>
-        </button>
+        <div className="mid-chip">
+          {talk ? (
+            <button
+              type="button"
+              className="chip glass"
+              onClick={() => setTalk(false)}
+            >
+              {own ? `${feelingOf(own)} · 收起` : "收起"}
+            </button>
+          ) : (
+            <HeartChip />
+          )}
+        </div>
       }
       r={
         <div className="hdr-side r">
           <Circle
-            icon="history"
-            label="对话记录"
-            onClick={() => void nav.push({ n: "records" })}
+            icon="star4"
+            label={`${name}，名字、形象与记忆`}
+            onClick={() => void nav.push({ n: "agent" })}
           />
         </div>
       }
@@ -288,9 +412,11 @@ export function TirosScreen() {
       )
       add(
         m.created_at,
-        <div className="me-msg" key={m.id}>
+        <div className="me-msg" key={m.id} data-m={m.id}>
           <SentPics ids={parts.ids} />
-          {parts.text ? <div className="me-text">{parts.text}</div> : null}
+          {parts.text ? (
+            <div className="me-text">{plainAsk(parts.text)}</div>
+          ) : null}
         </div>,
       )
       if (m.run_id && !replied.has(m.run_id) && session)
@@ -330,7 +456,6 @@ export function TirosScreen() {
         nodes.push(
           <div className="t-text" key={m.id}>
             <Md text={m.content} />
-            <p className="ai-mark">AI 生成</p>
           </div>,
         )
       if (cj.type === "profile_quiz")
@@ -351,7 +476,25 @@ export function TirosScreen() {
             sid={sid}
           />,
         )
-      if (cj.type === "bump_draft")
+      if (cj.type === "lamp" && cj.offer === true && cj.name)
+        nodes.push(
+          <OfferAsk
+            key={`of-${m.id}`}
+            id={m.id}
+            name={String(cj.name)}
+            sid={sid}
+          />,
+        )
+      if (cj.type === "bump_draft" && (cj.waits || cj.lacks))
+        nodes.push(
+          <PlanDraft
+            key={`pl-${m.id}`}
+            id={m.id}
+            card={cj as unknown as PlanCard}
+            sid={sid}
+          />,
+        )
+      else if (cj.type === "bump_draft")
         nodes.push(
           <BumpDraft
             key={`bd-${m.id}`}
@@ -431,8 +574,7 @@ export function TirosScreen() {
           <PeopleFoundCard
             key={`found-${m.id}`}
             card={cj as unknown as PeopleSearchCard}
-            session={session}
-            latest={m === lastReply}
+            sid={sid}
           />,
         )
       if (cj.match_run_id || cj.match_request_id)
@@ -462,7 +604,9 @@ export function TirosScreen() {
       <div className="me-msg" key={`out-${o.cmid}`}>
         <SentPics ids={o.mediaIds ?? []} />
         {o.text && o.text !== "[图片]" ? (
-          <div className={`me-text${o.error ? " failed" : ""}`}>{o.text}</div>
+          <div className={`me-text${o.error ? " failed" : ""}`}>
+            {plainAsk(o.text)}
+          </div>
         ) : null}
       </div>,
     )
@@ -492,10 +636,26 @@ export function TirosScreen() {
   }
 
   /* something open with a person that this conversation does not show (it came into another one) */
-  const loose = openBumps.filter((x) => !bumpAt.has(x))
+  const loose = own ? [] : openBumps.filter((x) => !bumpAt.has(x))
   if (!sessions.isPending && !(sid && msgs.isPending))
     for (const x of loose)
       items.push(<BumpCard key={`loose-${x}`} id={x} sid={sid} />)
+
+  /* someone who has talked before but never wrote a card */
+  if (
+    items.length &&
+    waiting &&
+    incomplete &&
+    !working &&
+    !pendingP.data?.some((p) => p.proposal_type === "PROFILE_PATCH")
+  )
+    items.push(
+      <AiCardStarter
+        key="starter"
+        agentName={name}
+        session={sid ? session : null}
+      />,
+    )
 
   let body: ReactNode
   if (sessions.isPending || (sid && msgs.isPending))
@@ -519,9 +679,6 @@ export function TirosScreen() {
     ) : (
       <Blank title="想约谁，或者缺什么人">
         告诉 {name}，它去问对方的 Tiro，或者帮你找人。
-        <span className="pa-ai-line">
-          回复由 AI 生成，可能有误，请注意核实。
-        </span>
       </Blank>
     )
   else
@@ -544,11 +701,7 @@ export function TirosScreen() {
           >
             {msgs.isFetchingNextPage ? "正在加载…" : "查看更早的消息"}
           </button>
-        ) : (
-          <p className="pa-ai-note">
-            {name} 的回复由 AI 生成，可能有误，请注意核实
-          </p>
-        )}
+        ) : null}
         {items}
       </>
     )
@@ -556,14 +709,59 @@ export function TirosScreen() {
   /* nothing said yet and no card */
   const starter = !items.length && !!incomplete && !working
   const left = quota.data?.remaining
+  /* the talk is folded: what waits for a tap is said in one sentence */
+  const ask = sky?.moves.find((b) => b.needs_me)
+  /* 散场以后: the same words for everyone who got one, before and after the round closes; only a match says more */
+  const kind = fresh ? (latest?.content_json as { type?: string })?.type : ""
+  const after =
+    kind === "heart_match"
+      ? latest?.content
+      : kind === "heart_ask" || kind === "heart_recap"
+        ? "有句话想问你"
+        : null
+  const peek = talk
+    ? null
+    : after
+      ? after
+      : ask
+        ? ask.veiled
+          ? ask.line
+          : ask.status === "INVITED"
+            ? wording(sky, ask)
+              ? `${ask.peer.name}的 Tiro 来说了件事`
+              : `是${ask.peer.name}。${ask.told || (ask.plan ?? ask.line)}`
+            : ask.offer
+              ? `${ask.peer.name}说${ask.offer}可以，看看行不行`
+              : `和${ask.peer.name}的事，就差你点头`
+        : sky?.hand[0] && !sky.hand[0].lacks
+          ? `想问${sky.hand[0].name ?? "对方"}的整理好了，看一眼再去`
+          : fresh && read.current
+            ? `${name}回你了`
+            : null
   return (
     <>
       {head}
-      <div className="scroll" ref={scroll}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for 收起, which is a button above */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
+      <div
+        className="scroll"
+        ref={scroll}
+        hidden={!talk}
+        onClick={(e) => {
+          const t = e.target as HTMLElement
+          if (t === e.currentTarget || t.matches(".feed, .day, .me-msg"))
+            setTalk(false)
+        }}
+      >
         <div className="feed">{body}</div>
       </div>
       <div className="dock root">
-        <div className="chips" id="chips">
+        {peek ? (
+          <button type="button" className="peek" onClick={() => setTalk(true)}>
+            {peek}
+          </button>
+        ) : null}
+        <div className="chips" id="chips" hidden={!talk}>
           {!items.length && !working
             ? OPENERS.map((t) => (
                 <button
@@ -578,22 +776,43 @@ export function TirosScreen() {
                 </button>
               ))
             : null}
-          <HeartChip />
-          <ProfileNudge session={sid ? session : null} />
-          {left != null && left <= 5 ? (
+          {/* a card is being written, waits for a yes, or is out: nothing to ask for */}
+          {mine.some((o) => o.text !== plainAsk(o.text)) ||
+          (working &&
+            lastUser &&
+            lastUser.content !== plainAsk(lastUser.content)) ||
+          [...(pendingP.data ?? []), ...(approvedP.data ?? [])].some(
+            (p) => p.proposal_type === "PROFILE_PATCH",
+          ) ? null : (
+            <ProfileNudge session={sid ? session : null} />
+          )}
+          {left != null && left <= 2 ? (
             <span className="chip glass pa-quota">
               {left > 0 ? `今日检索剩余 ${left} 次` : "今天的检索次数已用完"}
             </span>
           ) : null}
         </div>
+        {say ? (
+          <div className="say-to">
+            给{say.name}带话
+            <button
+              type="button"
+              className="press"
+              onClick={() => setWorld({ say: null })}
+            >
+              不带了
+            </button>
+          </div>
+        ) : null}
         <Composer
+          onFocus={() => setTalk(true)}
+          talk
           placeholder={
-            starter
-              ? `想说什么都行，先跟 ${name} 说说`
-              : `想约谁、缺什么人，告诉 ${name}`
+            own ? "接着说这件事" : say ? `想跟${say.name}说什么？` : hint
           }
           label={`告诉 ${name} 你的需求`}
-          draftKey="tiros:agent"
+          key={own?.id ?? "main"}
+          draftKey={own ? `tiros:thing:${own.id}` : "tiros:agent"}
           disabled={working}
           onPlus={(el) =>
             pics.full
@@ -607,17 +826,24 @@ export function TirosScreen() {
               <PicStrip pics={pics.pics} onRemove={pics.remove} />
             ) : undefined
           }
-          onSend={(text) => {
+          onSend={(typed) => {
+            setTalk(true)
             if (pics.busy) {
               toast("图片还在上传，稍等一下")
               return false
             }
             const mediaIds = pics.mediaIds
+            const text =
+              say && typed.trim()
+                ? `帮我跟${say.name}说：${typed.trim()}`
+                : typed
+            if (say && typed.trim()) setWorld({ say: null })
             /* no card yet, and this reads like an introduction: the card is written from it. Anything else is just talk */
             if (
               starter &&
               INTRO.test(text) &&
               text.trim().length >= MIN_INTRO &&
+              !say &&
               !ABOUT_SOMEONE.test(text) &&
               !ON_MY_MIND.test(text)
             ) {

@@ -146,6 +146,9 @@ export function SentPics({ ids }: { ids: string[] }) {
 }
 
 /** the user's own message: images from content_json, text as typed (without the 「[图片：…]」 added for the model) */
+/** the mark that tells the server what a line is for stays out of the bubble */
+export const plainAsk = (text: string) => text.replace(/^【生成我的名片】/, "")
+
 export function userParts(m: {
   content: string
   content_json?: Record<string, unknown> | null

@@ -15,10 +15,8 @@ import {
 } from "@/lib/appUpdate"
 import { isIOSWeChat } from "@/lib/platform"
 import { useMe } from "./api/me"
-import { openDrawer, SB } from "./core/drawer"
 import { installGlass } from "./core/glass"
 import { InstallHint } from "./core/installHint"
-import { shell } from "./core/kit"
 import {
   closeLayer,
   gesture,
@@ -26,7 +24,7 @@ import {
   layerKind,
   ToastHost,
 } from "./core/layers"
-import { clamp01, reduce, scaleF } from "./core/motion"
+import { reduce } from "./core/motion"
 import {
   asTab,
   Nav,
@@ -46,6 +44,7 @@ import { useBumpsWaiting } from "./api/bumps"
 import { useNotifUnread } from "./api/notifs"
 import { useMsgsUnread } from "./screens/msgs/rows"
 import { Coach } from "./screens/tiros/coach"
+import { World } from "./screens/world/World"
 
 /** the on-screen keyboard: docks ride above it, the tab bar steps aside */
 function kbSync(phone: HTMLElement) {
@@ -102,7 +101,7 @@ function prefetchScreens() {
 function Counts() {
   const msgs = useMsgsUnread()
   const me = useMe()
-  /* 新关注 counts on 消息, 互动 (comments, replies) on 发现 (12-12 CTO) */
+  /* 新关注 counts on 消息 */
   const n = useNotifUnread(!!me.id).data
   const asks = useBumpsWaiting(useQueryClient(), !!me.id)
   return (
@@ -110,7 +109,6 @@ function Counts() {
       counts={{
         tiros: asks,
         msgs: msgs + (n?.social ?? 0),
-        feed: n?.posts ?? 0,
       }}
     />
   )
@@ -229,68 +227,6 @@ function Shell({ children }: { children: ReactNode }) {
       if (nav.stack.length) void nav.pop()
     }
     window.addEventListener("keydown", key)
-    /* edge swipe on a root page opens the drawer; the gesture is tracked, then handed to the spring */
-    let edge: {
-      id: number
-      x0: number
-      y0: number
-      drag: boolean
-      t: number
-      p?: number
-      v?: number
-    } | null = null
-    const down = (e: PointerEvent) => {
-      if (layerKind() || nav.stack.length || !e.isPrimary || e.button !== 0)
-        return
-      if ((e.target as Element).closest?.(".chbar-in")) return
-      const r = ph.getBoundingClientRect()
-      const s = scaleF()
-      const x = (e.clientX - r.left) / s
-      if (x > 20 || (e.clientY - r.top) / s < 100) return
-      edge = {
-        id: e.pointerId,
-        x0: e.clientX,
-        y0: e.clientY,
-        drag: false,
-        t: performance.now(),
-      }
-    }
-    const move = (e: PointerEvent) => {
-      if (!edge || edge.id !== e.pointerId) return
-      const s = scaleF()
-      const dx = (e.clientX - edge.x0) / s
-      const dy = (e.clientY - edge.y0) / s
-      if (!edge.drag) {
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-          edge = null
-          return
-        }
-        if (dx < 10) return
-        edge.drag = true
-        openDrawer({ from: 0 })
-      }
-      if (SB) {
-        const p = clamp01(dx / SB.W)
-        SB.sp.stop()
-        SB.paint(p)
-        SB.sp.set(p, true)
-        edge.p = p
-        edge.v = dx / Math.max(1, performance.now() - edge.t)
-      }
-    }
-    const up = (e: PointerEvent) => {
-      if (!edge || edge.id !== e.pointerId) return
-      const g = edge
-      edge = null
-      if (!g.drag || !SB) return
-      gesture.suppressClick = true
-      window.setTimeout(() => (gesture.suppressClick = false), 60)
-      if ((g.p ?? 0) > 0.35 || (g.v ?? 0) > 0.5) SB.sp.set(1)
-      else void closeLayer()
-    }
-    document.addEventListener("pointerdown", down, true)
-    document.addEventListener("pointermove", move, true)
-    document.addEventListener("pointerup", up, true)
     return () => {
       off()
       window.removeEventListener("resize", fit)
@@ -299,9 +235,6 @@ function Shell({ children }: { children: ReactNode }) {
       mq.removeEventListener?.("change", scheme)
       ph.removeEventListener("click", click, true)
       window.removeEventListener("keydown", key)
-      document.removeEventListener("pointerdown", down, true)
-      document.removeEventListener("pointermove", move, true)
-      document.removeEventListener("pointerup", up, true)
     }
   }, [nav])
 
@@ -370,7 +303,6 @@ export function TirosApp({ initialTab = "tiros" }: { initialTab?: Tab }) {
   useEffect(() => prefetchScreens(), [])
   useEffect(() => {
     nav.closeLayer = (now) => void closeLayer(now)
-    shell.openDrawer = () => openDrawer()
     /* test hook: with localStorage tiros-debug=1, scripts can drive the stack (window.__tirosNav.push({...})) */
     if (localStorage.getItem("tiros-debug") === "1")
       (window as unknown as { __tirosNav?: Nav }).__tirosNav = nav
@@ -385,6 +317,7 @@ export function TirosApp({ initialTab = "tiros" }: { initialTab?: Tab }) {
   return (
     <NavProvider nav={nav}>
       <Shell>
+        <World />
         <Stage />
         <Counts />
         <LayerHost />

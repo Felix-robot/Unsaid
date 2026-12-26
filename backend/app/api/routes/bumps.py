@@ -32,6 +32,10 @@ class Again(BaseModel):
     want: bool
 
 
+class Accept(BaseModel):
+    plan: str = Field(default="", max_length=200)
+
+
 class Decline(BaseModel):
     stop: bool = False
     word: str = Field(default="", max_length=60)
@@ -132,10 +136,16 @@ def read(
 
 @router.post("/{bump_id}:accept")
 def accept(
-    bump_id: uuid.UUID, session: SessionDep, current_user: CurrentUser
+    bump_id: uuid.UUID,
+    session: SessionDep,
+    current_user: CurrentUser,
+    payload: Accept | None = None,
 ) -> dict[str, Any]:
     try:
-        bump = bumps.accept(session, user_id=current_user.id, bump_id=bump_id)
+        bump = bumps.accept(
+            session, user_id=current_user.id, bump_id=bump_id,
+            plan=payload.plan if payload else "",
+        )  # fmt: skip
     except bumps.BumpError as exc:
         raise _http(exc)
     return bumps.view(session, bump, current_user.id)

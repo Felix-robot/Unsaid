@@ -847,6 +847,7 @@ def screen(session: Session, room: Community) -> dict[str, Any]:
         "names": [names[u] for u in ids[:16]],
         "met": met,
         "hearts": hearts // 2,
+        "asks": C.ENABLED,
         "pairs": [
             {
                 "id": str(r.id), "a": names[r.sender_id], "b": names[r.recipient_id],

@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from datetime import timedelta as T
 from zoneinfo import ZoneInfo
 
-ENABLED = True
+# felix, 12-27: put away for now. Off: no button, no rounds, no cards in the chat
+ENABLED = False
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ STATES = {
     "CLOSED_NO_MATCH": "这一轮结束了，没有新消息。",
 }
 # 每张卡下面固定的一句，对谁都一样
-NOTE = "每个人都在同一时间收到一张，怎么选只有你自己知道。"
+NOTE = "每个人都在同一时间收到一张。"
 # 进群一会儿以后问一次，点了「可以」才会问 TA、才会拿 TA 去问别人
 INVITE = "散场前后，到了固定的时间，我会问大家一句：还想不想和这里的某个人继续联系。两个人都想，我才告诉他们俩。也问问你吗？"
 MATCH_SAY = "你和{name}都想继续联系。"

@@ -1,6 +1,7 @@
 /* 碰一下 in the Tiro chat (content_json.type "bump_draft" / "bump" / "bump_split" / "bump_who", backend app/bump).
    The draft shows what would be passed on and what stays; nothing leaves before 带去说. The other person's Tiro
    brings it up in their own chat; both sides see the same slip and nod. Agreed: on to the usual 私信. */
+
 import { type QueryClient, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useRef, useState } from "react"
 import {
@@ -12,11 +13,14 @@ import {
   startDraft,
   useBump,
 } from "../../api/bumps"
+import { useMe } from "../../api/me"
+import { useSky, wording } from "../../api/sky"
 import { AgentAv, parseLook } from "../../core/bot"
 import { Ico } from "../../core/icons"
 import { toast } from "../../core/layers"
 import { useNav } from "../../core/nav"
 import { errText, openMutualDm } from "../contacts/people"
+import { feltTiro, isMom } from "../world/skin"
 import { ak } from "./data"
 import { useAgentIdentity } from "./look"
 
@@ -56,6 +60,7 @@ function refresh(qc: QueryClient, sid: string | null, b?: Bump) {
   if (b) qc.setQueryData(bk.one(b.id), b)
   void qc.invalidateQueries({ queryKey: ["tiros", "calendar"] })
   void qc.invalidateQueries({ queryKey: bk.active })
+  void qc.invalidateQueries({ queryKey: bk.all })
   if (sid) return qc.invalidateQueries({ queryKey: ak.messages(sid) })
 }
 
@@ -231,18 +236,32 @@ export function BumpDraft({
 function Pair({ b }: { b: Bump }) {
   const me = useAgentIdentity()
   const met = b.status === "SLIP" || b.status === "AGREED"
+  const mine = useMe().name
+  const felt = !b.veiled && (isMom(mine) || isMom(b.peer.name))
   return (
     <div className={`bp-pair${met ? " met" : ""}`}>
       <span className="bp-l">
-        <AgentAv look={me.look} size={44} name="你的 Tiro" />
+        {felt ? (
+          <img className="felt" src={feltTiro(mine)} alt="你的 Tiro" />
+        ) : (
+          <AgentAv look={me.look} size={44} name="你的 Tiro" />
+        )}
         <small>你的</small>
       </span>
       <span className="bp-r">
-        <AgentAv
-          look={parseLook(b.peer.look)}
-          size={44}
-          name={`${b.peer.name}的 Tiro`}
-        />
+        {felt ? (
+          <img
+            className="felt"
+            src={feltTiro(b.peer.name)}
+            alt={`${b.peer.name}的 Tiro`}
+          />
+        ) : (
+          <AgentAv
+            look={parseLook(b.peer.look)}
+            size={44}
+            name={`${b.peer.name}的 Tiro`}
+          />
+        )}
         <small>{b.veiled ? "？" : `${b.peer.name}的`}</small>
       </span>
     </div>
@@ -293,6 +312,8 @@ export function BumpCard({
   const [no, setNo] = useState(!!askNo)
   const [word, setWord] = useState("")
   const [stop, setStop] = useState(false)
+  const sky = useSky().data
+  const mv = sky?.moves.find((x) => x.id === id)
   const b = q.data
   if (!b) return q.isError ? <p className="bp-past">这件事已经不在了</p> : null
   const name = b.peer.name
@@ -317,6 +338,9 @@ export function BumpCard({
       </div>
     )
   const open = b.status !== "AGREED"
+  /* the whole proposal, once the name is known: one yes settles it */
+  const plan = b.veiled || b.mine ? undefined : mv?.plan
+  const told = b.mine ? undefined : mv?.told
   let body: ReactNode
   let main: ReactNode = null
   if (b.status === "INVITED") {
@@ -327,34 +351,56 @@ export function BumpCard({
             ? `已经去问${name}了，没说是你。等回话。`
             : `已经跟${name}的 Tiro 说了，等 TA 回话。`}
         </p>
-        <p className="qz-use">带过去的：{b.items.join("、")}</p>
       </>
     ) : (
       <>
         {b.revealed ? <p className="qz-use">是{name}在问。</p> : null}
-        <p className="bp-line">{b.line}</p>
+        <p className="bp-line">
+          {wording(sky, mv)
+            ? b.veiled
+              ? "有人的 Tiro 来说了件事…"
+              : `${name}的 Tiro 来说了件事…`
+            : told || (plan ?? b.line)}
+        </p>
+        {told && plan && !b.tell ? (
+          <p className="qz-use">点头就定下：{plan}</p>
+        ) : null}
+        {b.veiled && mv?.plan_when ? (
+          <p className="qz-use">{mv.plan_when}你有空。</p>
+        ) : null}
         {b.word ? (
           <p className="bp-word">
             {name}还带了一句：{b.word}
           </p>
         ) : null}
-        <p className="qz-use">
-          {b.veiled
-            ? "先只看这件事行不行，不算答应。说行，我再告诉你是谁。"
-            : b.mode === "peace"
-              ? "想怎么说开，直接跟我说就行。"
-              : "时间、地点想改，直接跟我说就行。"}
-        </p>
+        {b.tell ? null : (
+          <p className="qz-use">
+            {b.veiled
+              ? "你说可以，我就告诉你是谁。"
+              : b.mode === "peace"
+                ? "想怎么说开，直接跟我说就行。"
+                : "时间、地点想改，直接跟我说就行。"}
+          </p>
+        )}
       </>
     )
-    if (!b.mine)
+    /* nobody says yes to a sentence that is not there yet (at most 12 s, api/sky.ts) */
+    if (!b.mine && !wording(sky, mv))
       main = (
         <button
           type="button"
           className="btn primary sm press"
-          onClick={() => act("accept")}
+          onClick={() => act("accept", plan ? { plan } : undefined)}
         >
-          {b.mode === "peace" ? "我也想说开" : b.veiled ? "这事可以" : "可以啊"}
+          {b.tell
+            ? "知道了"
+            : b.mode === "peace"
+              ? "我也想说开"
+              : b.veiled
+                ? "这事可以"
+                : plan
+                  ? "就这么定"
+                  : "可以啊"}
         </button>
       )
   } else {
@@ -429,15 +475,15 @@ export function BumpCard({
     body = (
       <>
         {body}
-        <p className="qz-use">你们俩都点头，这句会发到你们的私信里。</p>
+        <p className="qz-use">都点头了，这句会发到你们的私信里。</p>
       </>
     )
   return (
     <div className="pa-quiz bp" aria-busy={busy}>
-      <Pair b={b} />
+      {b.status === "AGREED" ? <Pair b={b} /> : null}
       {body}
       {b.busy ? <p className="bp-word">你{b.busy}，别撞了。</p> : null}
-      {b.status === "AGREED" ? (
+      {b.status === "AGREED" && !b.tell ? (
         <p className="qz-done">
           <Ico n="check" /> 你们俩都点头了
           {b.result?.date ? "，已经在日历里" : ""}
@@ -489,7 +535,7 @@ export function BumpCard({
                   : word.trim()
                     ? "和你写的这句"
                     : ""}
-                。你跟我说的原因，我不带过去。
+                。
               </p>
             </>
           )}
@@ -512,7 +558,7 @@ export function BumpCard({
         </div>
       ) : (
         <div className="row2">
-          {open ? (
+          {open && !(b.tell && !b.mine) ? (
             <button
               type="button"
               className="btn line sm press"
@@ -588,7 +634,7 @@ export function BumpAgain({ id, sid }: { id: string; sid: string | null }) {
     })
   return (
     <TwoWays
-      note="你选什么只有我知道；两个人都想，我才会说。"
+      note="两个人都想，我就告诉你们。"
       no="先不了"
       yes="想"
       busy={busy}
@@ -666,11 +712,9 @@ export function BumpSplit({
               </button>
             ) : null}
           </div>
-          <p className="qz-use">
-            {!who && ask
-              ? "想问的话，告诉我 TA 是谁。这些只有你看得到。"
-              : "这些只有你看得到。"}
-          </p>
+          {!who && ask ? (
+            <p className="qz-use">想问的话，告诉我 TA 是谁。</p>
+          ) : null}
         </>
       ) : null}
     </div>

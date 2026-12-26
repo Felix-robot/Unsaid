@@ -19,25 +19,21 @@ export const isSummaryAsk = (text: string) =>
   MENTION.test(text) && WORDS.test(text)
 
 /** the X-Tiros-Summary header of a sent group message, as a toast */
-export function summaryToast(headers: unknown, openPlan?: () => void) {
+export function summaryToast(headers: unknown) {
   const h = headers as Record<string, unknown> | undefined
   const v = String(h?.["x-tiros-summary"] ?? "")
   if (v === "queued") toast("Tiro 正在整理…")
   else if (v === "rate_limited") toast("两分钟内已经总结过了")
-  else if (v === "quota_exceeded") quotaToast(openPlan)
+  else if (v === "quota_exceeded") quotaToast()
   /* X-Tiros-Reply: any other @Tiro message without a find-people ask gets Tiro's short reply */
   const r = String(h?.["x-tiros-reply"] ?? "")
   if (r === "rate_limited") toast("Tiro 刚回复过，稍等一会儿再问")
-  else if (r === "quota_exceeded") quotaToast(openPlan)
+  else if (r === "quota_exceeded") quotaToast()
 }
 
-/** daily limit reached: one short sentence and a way to the plan page */
-function quotaToast(openPlan?: () => void) {
-  toast(
-    "今天的 Tiro 次数用完了，明天再来",
-    undefined,
-    openPlan ? { label: "看看会员", onClick: openPlan } : undefined,
-  )
+/** daily limit reached */
+function quotaToast() {
+  toast("今天的 Tiro 次数用完了，明天再来")
 }
 
 interface Todo {
@@ -126,9 +122,7 @@ export function SummaryCard({
         </span>
       </span>
       <div className="m-col">
-        <div className="snd-above">
-          Tiro<span className="ai-tag">AI 生成</span>
-        </div>
+        <div className="snd-above">Tiro</div>
         <div className="msg tiros sum-card">
           <b className="sum-t">Tiro 群聊总结{n ? ` · ${n} 条消息` : ""}</b>
           {nothing ? (

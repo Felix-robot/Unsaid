@@ -322,7 +322,7 @@
   color: var(--ink);
   padding: 0 12px;
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
 }
 .rg-fs {
   display: flex;

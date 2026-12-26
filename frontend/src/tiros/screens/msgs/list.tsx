@@ -16,11 +16,11 @@ import {
   CommunitiesService,
   type CommunityPublic,
   type DirectConversationPublic,
-  MarketplaceService,
   MessagingService,
 } from "@/client"
 import { useMe } from "../../api/me"
 import { useNotifUnread } from "../../api/notifs"
+import { useSky } from "../../api/sky"
 import { Ico } from "../../core/icons"
 import {
   Av,
@@ -43,7 +43,9 @@ import {
 } from "../../core/layers"
 import { reduce, SPRING, scaleF, spring } from "../../core/motion"
 import { type Nav, useNav } from "../../core/nav"
-import { clientId, fmtTime, zhCompare } from "../../core/util"
+import { fmtTime, zhCompare } from "../../core/util"
+import { MenuBtn } from "../contacts/Mine"
+import { setWorld, useWorld } from "../world/state"
 import {
   K,
   liveGroups,
@@ -58,8 +60,9 @@ import {
   setLocal,
   useGroups,
 } from "./data"
+import { openInviteSheet } from "./group"
 import { openCodePrompt, openScanner } from "./join"
-import { type ChatRow, type Invitation, useChatList } from "./rows"
+import { type ChatRow, useChatList } from "./rows"
 import { holdProps, MAv } from "./ui"
 
 /* ---------------- row actions ---------------- */
@@ -426,124 +429,6 @@ function SwipeRow({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
   )
 }
 
-/* ---------------- 协作邀请 (pending matching invitations to me) ---------------- */
-function InviteItem({ inv }: { inv: Invitation }) {
-  const nav = useNav()
-  const qc = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const decide = async (yes: boolean) => {
-    if (busy) return
-    setBusy(true)
-    try {
-      const opts = {
-        path: { connection_id: inv.conn.id },
-        headers: { "Idempotency-Key": clientId() },
-      }
-      if (yes) await MarketplaceService.acceptConnection(opts)
-      else await MarketplaceService.declineConnection(opts)
-      for (const k of [K.invites, K.connections, K.connChats, K.dms])
-        void qc.invalidateQueries({ queryKey: k })
-      if (yes) {
-        await closeLayer()
-        toast("已接受，可以开始聊天了", "check")
-        void nav.push({ n: "chat", id: inv.conn.id, p: { kind: "conn" } })
-      } else toast("已婉拒")
-    } catch (e) {
-      toast(msgErr(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="inv">
-      <button
-        type="button"
-        className="pcell press"
-        onClick={() =>
-          void nav.push({ n: "person", p: { userId: inv.conn.requester_id } })
-        }
-      >
-        <MAv
-          name={inv.name}
-          id={inv.conn.requester_id}
-          media={inv.media}
-          cls="sm"
-        />
-        <span className="nm">
-          <b>{inv.name}</b>
-          {inv.handle ? <small>@{inv.handle}</small> : null}
-        </span>
-      </button>
-      <h4>想邀请你一起协作</h4>
-      <p className="note">{inv.conn.initial_message}</p>
-      <dl className="kv-list">
-        {inv.conn.request_title ? (
-          <>
-            <Ico n="spark" />
-            <dt>需求</dt>
-            <dd>{inv.conn.request_title}</dd>
-          </>
-        ) : null}
-        <Ico n="clock" />
-        <dt>时间</dt>
-        <dd>{fmtTime(inv.conn.created_at)}</dd>
-      </dl>
-      <div className="row2">
-        <button
-          type="button"
-          className="btn gray sm press"
-          disabled={busy}
-          onClick={() => void decide(false)}
-        >
-          婉拒
-        </button>
-        <button
-          type="button"
-          className="btn primary sm press"
-          disabled={busy}
-          onClick={() => void decide(true)}
-        >
-          接受
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function Invitations() {
-  const qc = useQueryClient()
-  const list = useChatList().invitations
-  /* looking at an invitation marks it read (the opening message's id is the connection id) */
-  const unseen = list
-    .filter((v) => v.unread)
-    .map((v) => v.conn.id)
-    .join(",")
-  useEffect(() => {
-    for (const id of unseen ? unseen.split(",") : [])
-      void markConnRead(qc, id, id).catch(() => undefined)
-  }, [unseen, qc])
-  if (!list.length) return <Blank>没有待处理的协作邀请</Blank>
-  return (
-    <>
-      {list.map((inv, i) => (
-        <div key={inv.conn.id}>
-          {i ? <div style={{ height: 12 }} /> : null}
-          <InviteItem inv={inv} />
-        </div>
-      ))}
-    </>
-  )
-}
-
-function openInvitations() {
-  openSheet({
-    title: "协作邀请",
-    left: null,
-    right: { label: "完成", onClick: () => void closeLayer() },
-    children: <Invitations />,
-  })
-}
-
 /* ---------------- 创建群聊 ---------------- */
 function NewGroupForm() {
   const nav = useNav()
@@ -580,7 +465,7 @@ function NewGroupForm() {
       void qc.invalidateQueries({ queryKey: K.groups })
       await closeLayer()
       toast("群聊已创建", "check")
-      void nav.push({ n: "invite", id: g.id })
+      void openGroupChat(nav, qc, g.id).then(() => openInviteSheet(g))
     } catch (err) {
       toast(msgErr(err))
     } finally {
@@ -604,9 +489,7 @@ function NewGroupForm() {
         area
         max={120}
       />
-      <p className="foot">
-        创建后会生成 6 位邀请码和二维码，群成员都可以转发。
-      </p>
+      <p className="foot">建好后会给你邀请码和二维码。</p>
     </form>
   )
 }
@@ -630,22 +513,11 @@ export function openNewMenu(el: HTMLElement, nav: Nav) {
         label: "找人",
         onClick: () => void nav.push({ n: "csearch" }, { fade: true }),
       },
+      { icon: "scan", label: "扫一扫", onClick: openScanner },
       {
-        icon: "qr",
-        label: "加入群聊",
-        onClick: () =>
-          openMenu(
-            el,
-            [
-              { icon: "scan", label: "扫一扫", onClick: openScanner },
-              {
-                icon: "key",
-                label: "输入邀请码",
-                onClick: () => openCodePrompt(nav),
-              },
-            ],
-            { label: "加入群聊" },
-          ),
+        icon: "key",
+        label: "输入邀请码",
+        onClick: () => openCodePrompt(nav),
       },
     ],
     { label: "新建" },
@@ -675,11 +547,13 @@ export function MsgsScreen() {
         p: r.kind === "dm" ? { kind: "dm" } : { kind: "conn" },
       })
   }
-  const inv = list.invitations
   const notif = useNotifUnread().data
+  const { list: plain } = useWorld()
+  const known = useSky().data?.people.length
   return (
     <>
       <RootHdr
+        left={<MenuBtn />}
         center={
           <button
             type="button"
@@ -696,15 +570,29 @@ export function MsgsScreen() {
           </button>
         }
         right={
-          <Circle
-            icon="plus"
-            label="新建"
-            menu
-            onClick={(el) => openNewMenu(el, nav)}
-          />
+          <>
+            <Circle
+              icon={plain ? "star4" : "chat"}
+              label={plain ? "看星图" : "看列表"}
+              onClick={() => setWorld({ list: !plain })}
+            />
+            <Circle
+              icon="plus"
+              label="新建"
+              menu
+              onClick={(el) => openNewMenu(el, nav)}
+            />
+          </>
         }
       />
-      <div className="scroll tg" id="pg-chats">
+      {plain ? null : (
+        <p className="map-tip">
+          {rows.length || known
+            ? "拖动看看，点一颗星球过去看看"
+            : "加个群或关注一个人，这里就有星球了"}
+        </p>
+      )}
+      <div className="scroll tg" id="pg-chats" hidden={!plain}>
         {notif?.has_social ? (
           <button
             type="button"
@@ -718,42 +606,13 @@ export function MsgsScreen() {
               <div className="nm">
                 <b>新关注</b>
               </div>
-              <div className="pv">关注你的人、进群申请和协作邀请</div>
+              <div className="pv">谁关注了你</div>
             </div>
             <div className="meta">
               {notif.social ? (
                 <span className="badges">
                   <span className="unread">
                     <i>{notif.social}</i>
-                  </span>
-                </span>
-              ) : null}
-            </div>
-          </button>
-        ) : null}
-        {inv.length ? (
-          <button
-            type="button"
-            className="crow inv-row"
-            onClick={openInvitations}
-          >
-            <div className="av inv-av">
-              <Ico n="spark" />
-            </div>
-            <div className="mid">
-              <div className="nm">
-                <b>协作邀请</b>
-              </div>
-              <div className="pv">
-                {inv[0].name}：{inv[0].conn.initial_message}
-              </div>
-            </div>
-            <div className="meta">
-              <span className="time">{fmtTime(inv[0].conn.created_at)}</span>
-              {inv.some((v) => v.unread) ? (
-                <span className="badges">
-                  <span className="unread">
-                    <i>{inv.filter((v) => v.unread).length}</i>
                   </span>
                 </span>
               ) : null}

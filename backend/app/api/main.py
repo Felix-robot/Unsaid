@@ -31,11 +31,13 @@ from app.api.routes import (
     private,
     public_profiles,
     search,
+    sky,
     stickers,
     trust,
     users,
     utils,
     venue,
+    voice,
 )
 from app.core.config import settings
 
@@ -80,6 +82,8 @@ from app.api.routes import compliance, integrations  # noqa: E402
 api_router.include_router(compliance.router)
 api_router.include_router(bumps.router)
 api_router.include_router(hearts.router)
+api_router.include_router(sky.router)
 api_router.include_router(calendar.router)
 api_router.include_router(venue.router)
+api_router.include_router(voice.router)
 api_router.include_router(integrations.router)

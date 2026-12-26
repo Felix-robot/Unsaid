@@ -49,3 +49,7 @@ if (isAppShell) {
     attributeFilter: ["data-theme", "content"],
   })
 }
+
+/* iOS ignores user-scalable=no: its page zoom is stopped here. The world reads pointer events, which still arrive. */
+for (const k of ["gesturestart", "gesturechange", "gestureend"])
+  document.addEventListener(k, (e) => e.preventDefault(), { passive: false })

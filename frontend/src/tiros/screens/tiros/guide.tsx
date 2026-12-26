@@ -1,12 +1,13 @@
 /* The first-run guide and the 「完善资料」 entry on the Tiros page. The guide itself is in coach.ts. */
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import type { AgentSessionPublic } from "@/client"
 import { authFetch } from "../../api/base"
 import { useMe, useMyProfile } from "../../api/me"
 import { Ico } from "../../core/icons"
 import { openPrompt } from "../../core/layers"
 import { useNav, useNavState } from "../../core/nav"
+import { setWorld } from "../world/state"
 import { Coach, guideDone, markGuideDone, profileIncomplete } from "./coach"
 import { send } from "./runs"
 
@@ -50,6 +51,24 @@ export function useFirstRunGuide() {
   }, [nav, me.id, incomplete, local, server.data, onRoot])
 }
 
+/** the group a new account has just joined opens once its card is confirmed; true while the card is still missing */
+export function useJoinedGroup(incomplete: boolean | null, ready: boolean) {
+  const nav = useNav()
+  const wait = useSyncExternalStore(Coach.watch, Coach.waiting)
+  useEffect(() => {
+    if (!wait || !ready || incomplete === null) return
+    if (incomplete) return setWorld({ talk: true })
+    /* the card says 已生效 first */
+    const id = window.setTimeout(() => {
+      Coach.wait(null)
+      setWorld({ talk: false })
+      void nav.push(wait)
+    }, 1100)
+    return () => window.clearTimeout(id)
+  }, [wait, ready, incomplete, nav])
+  return !!wait
+}
+
 /** 重新查看新手引导 (设置, 帮助中心) */
 export function useReplayGuide() {
   const nav = useNav()
@@ -73,7 +92,7 @@ export async function promptAiCard(
     max: 600,
     multiline: true,
     ok: "整理成名片",
-    hint: "Tiro 帮你整理，你看过、点了确认，别人才看得到。",
+    hint: "Tiro 帮你整理成名片，确认后大家就能找到你。",
     validate: (v) =>
       v.trim().length >= MIN_INTRO
         ? null
@@ -109,10 +128,7 @@ export function AiCardStarter({
     <div className="pa-onboard">
       <div className="pa-ob-hd">
         <b>先认识一下</b>
-        <p>
-          写两句就行，{agentName} 帮你整理，确认了别人才看得到。
-          不想写也没关系，在下面直接跟 {agentName} 说话。
-        </p>
+        <p>写两句就行，{agentName} 帮你整理成名片，大家就能找到你。</p>
       </div>
       <textarea
         className="pa-ob-ta"

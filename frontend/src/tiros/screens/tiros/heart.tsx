@@ -136,7 +136,7 @@ export function HeartInvite({ sid }: { sid: string | null }) {
     )
   return (
     <TwoWays
-      note="选了「可以」，我也可能去问别人想不想和你继续联系。你跟我说过的话不会带出去。"
+      note="选了「可以」，我也可能去问别人想不想和你继续联系。"
       no="不用了"
       yes="可以"
       busy={busy}
@@ -310,7 +310,7 @@ function HeartSheet() {
   return (
     <div className="bp ht-sheet">
       <p className="ht-lead">
-        选一个人，再选一句。只有你知道；TA 也这么想，我才告诉你们俩。
+        选一个人，再选一句。TA 也这么想，我就告诉你们俩。
       </p>
       {rest.length > 12 ? (
         <input
@@ -350,15 +350,13 @@ function HeartSheet() {
             await holdWish(who, kind)
             setWho("")
             await moved(qc)
-            toast("放好了，只有你知道", "check")
+            toast("放好了", "check")
           })
         }
       >
         放在 Tiro 这儿
       </button>
-      <p className="qz-use">
-        到期自动消失，之前随时能收回。我不看你们聊了什么。
-      </p>
+      <p className="qz-use">到期自动消失，之前随时能收回。</p>
       {d.mine.length ? (
         <div className="ht-mine">
           <p className="bp-k">我放着的</p>

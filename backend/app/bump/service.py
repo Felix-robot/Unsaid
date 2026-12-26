@@ -29,6 +29,7 @@ from app.agent.models import (
     MemoryItem,
     utc_now,
 )
+from app.agent.set_aside import in_use
 from app.bump import calendar, daily, inner, match, rules
 from app.bump import listen as L
 from app.bump.models import AgentBump
@@ -53,6 +54,7 @@ TTL = timedelta(days=3)
 MAX_PER_DAY = 10
 MAX_ROUNDS = 4
 DRAFT, CARD, SPLIT = "bump_draft", "bump", "bump_split"
+THING = "心事 · "  # title of a talk about one feeling (app/bump/things.py); same in frontend data.ts
 
 # worth asking the listener at all; it can still answer "just chatting", and
 # the message then goes on to the normal agent
@@ -242,7 +244,12 @@ def tiro_session(
             return chat
     chat = session.exec(
         select(AgentSession)
-        .where(AgentSession.owner_id == owner_id, AgentSession.status == "ACTIVE")
+        .where(
+            AgentSession.owner_id == owner_id,
+            AgentSession.status == "ACTIVE",
+            # what arrives belongs in the main talk, not in one about a feeling
+            func.coalesce(AgentSession.title, "").not_like(f"{THING}%"),
+        )
         .order_by(col(AgentSession.last_active_at).desc())
     ).first()
     if chat is None:
@@ -331,11 +338,51 @@ def seen_result(bump: AgentBump, user_id: uuid.UUID, peer: str) -> dict[str, Any
     """The slip in this person's words: 「你」 is them, the other one by name."""
 
     a, b = ("你", peer) if bump.sender_id == user_id else (peer, "你")
+    if bump.result and told_only(bump):
+        line = f"{peer}知道了。" if a == "你" else asked(bump, peer)
+        return {**bump.result, "line": line, "sub": "", "title": line.rstrip("。")}
     return rules.seen(bump.result or {}, a, b)
 
 
+def told_only(bump: AgentBump) -> bool:
+    """「帮我跟妈妈说一声……」: a message to hand over, with nothing to agree to."""
+
+    return any(i.get("tell") for i in bump.sender_items)
+
+
+def asked(bump: AgentBump, who: str) -> str:
+    """The matter as the recipient's Tiro puts it when it has no better way: from the list, not from the words."""
+
+    today = now_cn().date()
+    act = next((i["act"] for i in bump.sender_items if i["kind"] == "act"), "见一面")
+    if told_only(bump):
+        return f"{who}让我跟你说一声：{act.removeprefix(who)}。"
+    act = rules.seen(rules.deed(act, rules.ONE, rules.TWO), who, "你")
+    when = "、".join(
+        rules.win_words(w, today) for w in calendar.wins_of(bump.sender_items)
+    )
+    if act.startswith("你"):
+        line = f"{who}想请{act}" + (f"，{when}" if when else "")
+    elif act.startswith(who):
+        line = f"{who}想{when}{act.removeprefix(who)}"
+    elif act.startswith("回"):
+        line = f"{who}想{when}{act}"
+    else:
+        line = f"{who}想{when}和你一起{act}"
+    return f"{line}，你看可以吗？"
+
+
+def line_for(bump: AgentBump, user_id: uuid.UUID, peer: str) -> str:
+    """bump.line may be the sender's own words: only they get to read those."""
+
+    own = any(i.get("open") for i in bump.sender_items)
+    if veiled(bump, user_id):
+        return asked(bump, SOMEONE) if own else bump.ask
+    return asked(bump, peer) if own and bump.recipient_id == user_id else bump.line
+
+
 def _deal_line(bump: AgentBump, user_id: uuid.UUID, peer: str) -> str:
-    return seen_result(bump, user_id, peer).get("line") or bump.line
+    return seen_result(bump, user_id, peer).get("line") or line_for(bump, user_id, peer)
 
 
 def _memory_texts(session: Session, user_id: uuid.UUID) -> list[dict[str, str]]:
@@ -349,6 +396,7 @@ def _memory_texts(session: Session, user_id: uuid.UUID) -> list[dict[str, str]]:
             MemoryItem.owner_id == user_id,
             MemoryItem.confirmation_status == "CONFIRMED",
             col(MemoryItem.revoked_at).is_(None),
+            in_use(),
         )
         .order_by(col(MemoryItem.created_at).desc())
         .limit(12)
@@ -465,6 +513,7 @@ def hear(
     seq: int,
     text: str,
     force_peer: uuid.UUID | None = None,
+    sky: bool = False,
 ) -> tuple[str, dict[str, Any]] | None:
     """The reply and card when this message is about another person; None when
     it is for the normal agent."""
@@ -560,7 +609,8 @@ def hear(
         on = cj.get("type") in (inner.TYPE, SPLIT)
         if on and inner.REST.search(text):
             return inner.RESTED, {}
-        if not inner.GO.search(text) and (
+        # app.bump.sky lights lamps instead of talking it over
+        if not sky and not inner.GO.search(text) and (
             on or inner.MIND.search(text) and not musing
         ):  # fmt: skip
             got = _inner(session, user_id, text, before)
@@ -601,7 +651,7 @@ def hear(
         deal = {
             "other": peer["id"], "name": peer["name"],
             "mode": bump.mode,
-            "line": bump.ask if veiled(bump, user_id) else _deal_line(bump, user_id, peer["name"]),
+            "line": line_for(bump, user_id, "") if veiled(bump, user_id) else _deal_line(bump, user_id, peer["name"]),
         }  # fmt: skip
     elif draft and not people:
         people = [_one(session, user_id, uuid.UUID(str(draft["who"])))]
@@ -611,7 +661,7 @@ def hear(
         f"{text}（我要找的是：{need[:200]}）" if need else text,
         {
             "me": me, "people": people, "deal": deal, "draft": draft,
-            "memory": _memory_texts(session, user_id), "clock": f"{clock:%H:%M}",
+            "memory": [] if sky else _memory_texts(session, user_id), "clock": f"{clock:%H:%M}",
             "turns": [
                 {"r": "me" if m.role == "user" else "bot", "t": m.content[:160]}
                 for m in before[-6:]
@@ -738,7 +788,9 @@ def _invite(
     ).one()
     if noes >= 2:
         # said plainly, so nobody keeps hoping or keeps being asked
-        raise BumpError("BUMP_REST", "最近问过两次都没成，先放一放。TA 想约的话会来找你", 403)
+        raise BumpError(
+            "BUMP_REST", "最近问过两次都没成，先放一放。TA 想约的话会来找你", 403
+        )
     today = session.exec(
         select(func.count())
         .select_from(AgentBump)
@@ -775,10 +827,12 @@ def _settle(bump: AgentBump) -> None:
 
 def send_draft(
     session: Session, *, user_id: uuid.UUID, message_id: uuid.UUID,
-    drop: list[int], carry: list[int], blind: bool = False,
+    drop: list[int], carry: list[int], blind: bool = False, auto: bool = False,
+    words: str = "",
 ) -> AgentBump:  # fmt: skip
     """The owner confirmed the list: this is the only way anything leaves
-    their chat. What is sent is read from the stored draft, never the client."""
+    their chat. What is sent is read from the stored draft, or is words: the
+    whole text as its owner last saw it (app.bump.sky)."""
 
     message = session.get(AgentMessage, message_id)
     chat = session.get(AgentSession, message.session_id) if message else None
@@ -814,11 +868,18 @@ def send_draft(
         if not can_ask(session, user_id, peer_id):
             raise BumpError("BUMP_PEER_UNAVAILABLE", "现在联系不上 TA", 404)
         name = _short(session, peer_id, user_id)
-        line = L.invite(name, cj["mode"], items, today)
+        line = words or L.invite(name, cj["mode"], items, today)
+        if len(line) > 200:
+            raise BumpError("BUMP_LONG", "太长了，200 字以内", 422)
+        if words:
+            items[0]["open"] = True  # the line is in the sender's own voice
         # making up is about the person: no point in asking without a name
         # nor may a stranger ask without one
-        if blind and cj["mode"] != "peace" and peer_id in known_ids(session, user_id):
-            ask = line.replace(name, SOMEONE)
+        if blind and cj["mode"] != "peace":
+            if peer_id in known_ids(session, user_id):
+                ask = line.replace(name, SOMEONE)
+            elif words:  # never sign what was to go without a name
+                raise BumpError("BUMP_STRANGER", "你们还不认识，得写上名字才能问", 409)
         L.bill(session, user_id)
     moderation.check_texts(
         None, [line, word, *(i["text"] for i in items)], kind="dm", user_id=user_id
@@ -862,6 +923,8 @@ def send_draft(
             bump.known = True  # the matter suits them; now they see who, and decide
         else:
             _settle(bump)
+            if auto and bump.status == "SLIP":
+                _by_words(bump, user_id, items)
     if bump.ask and bump.recipient_id == user_id and bump.status == "INVITED":
         shown_only = True  # the sender must not notice this step
     else:
@@ -878,7 +941,9 @@ def send_draft(
     )
     card = {"type": CARD, "bump_id": str(bump.id)}
     _say(session, user_id, "", card, chat.id)
-    if bump.status != "INVITED" and not shown_only:
+    if bump.status == "SLIP" and bump.sender_nod and bump.recipient_nod:
+        _agree(session, bump, user_id)
+    elif bump.status != "INVITED" and not shown_only:
         _say(session, _peer(bump, user_id), "碰过了，你看一眼。", card)
     session.commit()
     session.refresh(bump)
@@ -927,8 +992,38 @@ def start_draft(
     return message
 
 
-def accept(session: Session, *, user_id: uuid.UUID, bump_id: uuid.UUID) -> AgentBump:
-    """The recipient's one-tap yes."""
+def _named_time(items: list[dict[str, Any]], result: dict[str, Any]) -> bool:
+    """The one who asked for this has already said yes to the outcome: they named the time, or there is none."""
+
+    return match.has_time(items) or not result.get("date")
+
+
+# what the other side may add without changing what was asked for
+_SMALL = {"yes", "want", "time", "block", "until", "last", "peace"}
+
+
+def _by_words(bump: AgentBump, user_id: uuid.UUID, said: list[dict[str, Any]]) -> None:
+    """Who has agreed to this outcome in their own words. Anything new still needs a nod from the other side."""
+
+    mine = bump.sender_id == user_id
+    result = bump.result or {}
+    own = bump.sender_items if mine else bump.recipient_items
+    me = bump.mode != "peace" and _named_time(own, result)
+    small = {i["kind"] for i in said} <= _SMALL
+    peer = (
+        not mine
+        and small
+        and bump.mode != "peace"
+        and _named_time(bump.sender_items, result)
+    )
+    bump.sender_nod, bump.recipient_nod = (me, peer) if mine else (peer, me)
+
+
+def accept(
+    session: Session, *, user_id: uuid.UUID, bump_id: uuid.UUID, plan: str = ""
+) -> AgentBump:
+    """The recipient's yes. plan: the outcome they were shown (app.bump.sky). When it is still the outcome, this was
+    their nod, and the asker's too if they had named the time."""
 
     bump = _locked(session, bump_id, user_id)
     if bump.recipient_id != user_id or bump.status != "INVITED":
@@ -946,7 +1041,23 @@ def accept(session: Session, *, user_id: uuid.UUID, bump_id: uuid.UUID) -> Agent
     _settle(bump)
     bump.updated_at = utc_now()
     session.add(bump)
-    _say(session, bump.sender_id, "有回话了。", {"type": CARD, "bump_id": str(bump.id)})
+    name = _short(session, user_id, bump.sender_id)
+    if bump.status == "SLIP" and told_only(bump):  # 「知道了」 is all there is to say
+        bump.recipient_nod = bump.sender_nod = True
+    elif plan and bump.status == "SLIP" and plan == _deal_line(bump, user_id, name):
+        bump.recipient_nod = True
+        bump.sender_nod = bump.mode != "peace" and _named_time(
+            bump.sender_items, bump.result or {}
+        )
+    if bump.sender_nod and bump.recipient_nod:
+        _agree(session, bump, user_id)
+    else:
+        _say(
+            session,
+            bump.sender_id,
+            "有回话了。",
+            {"type": CARD, "bump_id": str(bump.id)},
+        )
     session.commit()
     session.refresh(bump)
     return bump
@@ -1013,6 +1124,15 @@ def _open_chat(session: Session, bump: AgentBump, user_id: uuid.UUID) -> None:
         logger.warning("slip was not posted to the direct chat")
 
 
+def _agree(session: Session, bump: AgentBump, user_id: uuid.UUID) -> None:
+    bump.status = "AGREED"
+    session.flush()
+    _open_chat(session, bump, user_id)
+    card = {"type": CARD, "bump_id": str(bump.id)}
+    said = "话带到了。" if told_only(bump) else "定了。"
+    _say(session, _peer(bump, user_id), said, card)
+
+
 def nod(session: Session, *, user_id: uuid.UUID, bump_id: uuid.UUID) -> AgentBump:
     bump = _locked(session, bump_id, user_id)
     if bump.status == "AGREED":
@@ -1024,15 +1144,7 @@ def nod(session: Session, *, user_id: uuid.UUID, bump_id: uuid.UUID) -> AgentBum
     else:
         bump.recipient_nod = True
     if bump.sender_nod and bump.recipient_nod:
-        bump.status = "AGREED"
-        session.flush()
-        _open_chat(session, bump, user_id)
-        _say(
-            session,
-            _peer(bump, user_id),
-            "定了。",
-            {"type": CARD, "bump_id": str(bump.id)},
-        )
+        _agree(session, bump, user_id)
     bump.updated_at = utc_now()
     session.add(bump)
     session.commit()
@@ -1140,21 +1252,22 @@ def view(session: Session, bump: AgentBump, user_id: uuid.UUID) -> dict[str, Any
                 "contact_id": str(relation.id),
                 "conversation_id": str(_conversation(session, relation.id) or ""),
             }
-    theirs = "" if hide else bump.reply_word if mine else bump.word
+    # a word added to a no may be read; the asker's own words are never shown to the one asked
+    theirs = bump.reply_word if mine and not hide else ""
     offer = _offer(bump, user_id) if status == "STUCK" else None
     # what I already have at that time; from my own calendar, for me only
     wins: list[dict[str, Any]] = []
     if status == "INVITED" and not mine:
         wins = calendar.wins_of(bump.sender_items)
     elif status == "SLIP" and (r := bump.result or {}).get("date"):
-        if r.get("s") is not None:
-            wins = [{"date": r["date"], "s": r["s"], "e": r.get("e") or r["s"] + 60}]
+        if taken := rules.span(r):
+            wins = [{"date": r["date"], "s": taken[0], "e": taken[1]}]
     elif offer:
         wins = calendar.wins_of(offer)
     busy = calendar.clash(session, user_id, wins, now_cn().date(), bump.id)
     return {
         "id": str(bump.id), "mode": bump.mode, "status": status, "mine": mine,
-        "line": bump.ask if hide else bump.line, "veiled": hide,
+        "line": line_for(bump, user_id, name), "veiled": hide, "tell": told_only(bump),
         "blind": bool(bump.ask) and mine, "revealed": bool(bump.ask) and bump.known and not mine,
         "about": next((i["act"] for i in bump.sender_items if i["kind"] == "act"), "") if mine else "",
         "word": theirs, "result": seen_result(bump, user_id, name) or None,
@@ -1237,8 +1350,8 @@ def post_daily(
         .order_by(col(AgentMessage.seq).desc())
         .limit(4)
     ).all()
-    if latest and latest[0].role == "user":
-        return False  # an answer is on its way
+    if latest and _aware(latest[0].created_at) > utc_now() - timedelta(minutes=30):
+        return False  # they are talking: 「想约谁？」 must not be followed by another question
     busy = ("bump", "people_search", "profile_quiz")
     if any(str((m.content_json or {}).get("type")).startswith(busy) for m in latest):
         return False

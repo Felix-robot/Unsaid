@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
+import "@/tiros/auth/night.css"
 import { TirosSurface } from "@/tiros/core/surface"
 
 /* Public PA share pages are off in this release (PA_SHARE_ENABLED=False on the server);
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/pa/$shareId")({
 function SharedPaClosed() {
   return (
     <TirosSurface>
-      <section className="login" aria-label="分享已关闭">
+      <section className="login wool" aria-label="分享已关闭">
         <div className="blank" style={{ margin: "auto 0" }}>
           <b>这个分享链接已关闭</b>
           公开分享页暂时不开放。想和对方联系，可以请对方把群聊邀请码发给你。

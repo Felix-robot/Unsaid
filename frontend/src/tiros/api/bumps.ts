@@ -20,6 +20,8 @@ export interface Bump {
   line: string
   /** asked without a name; I have not said the matter suits me */
   veiled: boolean
+  /** a message handed over: nothing to agree to */
+  tell?: boolean
   /** I asked without my name */
   blind: boolean
   /** the name was shown to me after I said the matter suits me */

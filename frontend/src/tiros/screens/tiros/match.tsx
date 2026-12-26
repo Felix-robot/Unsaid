@@ -177,7 +177,6 @@ function CandDetail({ c }: { c: MatchCandidatePublic }) {
           </ul>
         </>
       ) : null}
-      <p className="ai-mark">AI 生成 · 由你确认后，才会联系对方</p>
     </div>
   )
 }
@@ -592,7 +591,6 @@ export function MatchRunCard({
             </button>
           </div>
         ) : null}
-        <p className="ai-mark">AI 生成</p>
       </div>
     )
 
@@ -632,7 +630,6 @@ export function MatchRunCard({
           {res.isFetchingNextPage ? "正在加载…" : "查看更多"}
         </button>
       ) : null}
-      <p className="ai-mark">AI 生成 · 由你确认后，才会联系对方</p>
     </div>
   )
 }

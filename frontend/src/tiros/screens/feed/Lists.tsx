@@ -28,11 +28,7 @@ export function SavedScreen() {
       <div className="scroll plist">
         <PostList
           q={q}
-          empty={
-            <Blank title="还没有收藏">
-              帖子下方的书签可以收藏。只有你能看到。
-            </Blank>
-          }
+          empty={<Blank title="还没有收藏">帖子下方的书签可以收藏。</Blank>}
         />
       </div>
     </>

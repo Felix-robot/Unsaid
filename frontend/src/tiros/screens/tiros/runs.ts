@@ -247,6 +247,8 @@ export async function send(
     text: string
     cmid?: string
     mediaIds?: string[]
+    /** from the Tiro page: who is picked there */
+    to?: string | null
   },
 ) {
   const mediaIds = o.mediaIds?.length ? o.mediaIds : undefined
@@ -305,7 +307,11 @@ export async function send(
             content: o.text,
             ...(mediaIds ? { media_ids: mediaIds } : {}),
           },
-          client_context: { match_after_publish: true },
+          client_context: {
+            match_after_publish: true,
+            sky: true,
+            ...(o.to ? { to: o.to } : {}),
+          },
         },
         throwOnError: true,
       })

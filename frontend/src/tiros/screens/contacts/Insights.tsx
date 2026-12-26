@@ -139,7 +139,7 @@ export function InsightsScreen() {
 
   return (
     <>
-      <NavBar t="Tiro 眼中的你" s="AI 生成" />
+      <NavBar t="Tiro 眼中的你" />
       <div className="scroll set-scroll">
         {ins.isPending ? (
           <Loading />
@@ -149,13 +149,13 @@ export function InsightsScreen() {
           <>
             {memoryOff ? (
               <p className="foot">
-                你关闭了「Tiro 用记忆帮我找人」，Tiro 不会再生成新的描述。{" "}
+                你关掉了「用上我的记忆」，Tiro 不会再生成新的描述。{" "}
                 <button
                   type="button"
                   className="link"
-                  onClick={() => void nav.push({ n: "perms" })}
+                  onClick={() => void nav.push({ n: "agent" })}
                 >
-                  权限与记忆
+                  去打开
                 </button>
               </p>
             ) : null}

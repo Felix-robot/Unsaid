@@ -11,7 +11,7 @@ import {
   useState,
 } from "react"
 import { UsersService } from "@/client"
-import { qk, useAccount, useMe, useMyProfile } from "../../api/me"
+import { qk, useAccount, useMe } from "../../api/me"
 import {
   myOrgs,
   type OrgLink,
@@ -19,7 +19,6 @@ import {
   unlinkOrg,
   useOrgLogins,
 } from "../../auth/org"
-import { Ico } from "../../core/icons"
 import { NavBar, NRow } from "../../core/kit"
 import {
   closeLayer,
@@ -28,8 +27,7 @@ import {
   openLayer,
   toast,
 } from "../../core/layers"
-import { useNav } from "../../core/nav"
-import { errText, profileLink } from "../contacts/people"
+import { errText } from "../contacts/people"
 import {
   changeEmail,
   changePassword,
@@ -40,12 +38,6 @@ import {
 import "./settings.css"
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const copy = (text: string, done = "已复制") =>
-  void navigator.clipboard?.writeText(text).then(
-    () => toast(done, "check"),
-    () => toast("复制失败，请手动复制"),
-  )
 
 function useFocusFirst() {
   const ref = useRef<HTMLFormElement>(null)
@@ -362,14 +354,10 @@ function OrgRows() {
 
 export function AccountScreen() {
   const me = useMe()
-  const nav = useNav()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const account = useAccount()
-  const prof = useMyProfile()
   const signOut = useSignOut()
-  const handle = prof.data?.handle ?? ""
-  const link = handle ? profileLink(handle) : ""
   const email = account.data?.email || me.email
 
   const out = async () => {
@@ -409,59 +397,6 @@ export function AccountScreen() {
     <>
       <NavBar t="账号与安全" />
       <div className="scroll set-scroll">
-        <div className="glist set">
-          {handle ? (
-            <>
-              <div className="row">
-                <span className="gi">
-                  <Ico n="at" />
-                </span>
-                <span className="tx">
-                  <b>Tiros 号</b>
-                  <small>{handle}</small>
-                </span>
-                <button
-                  type="button"
-                  className="copy-btn"
-                  onClick={() => copy(handle, "Tiros 号已复制")}
-                >
-                  复制
-                </button>
-              </div>
-              <div className="row">
-                <span className="gi">
-                  <Ico n="link" />
-                </span>
-                <span className="tx">
-                  <b>主页链接</b>
-                  <small className="mono-s">
-                    {link.replace(/^https?:\/\//, "")}
-                  </small>
-                </span>
-                <button
-                  type="button"
-                  className="copy-btn"
-                  onClick={() => copy(link, "链接已复制")}
-                >
-                  复制
-                </button>
-              </div>
-              <NRow
-                icon="qr"
-                t="我的二维码"
-                onClick={() => void nav.push({ n: "qr" })}
-              />
-            </>
-          ) : (
-            <NRow
-              icon="at"
-              t="Tiros 号"
-              val={prof.isPending ? "" : "未设置"}
-              sub="设置后别人才能找到和打开你的主页"
-              onClick={() => void nav.push({ n: "editme" })}
-            />
-          )}
-        </div>
         <OrgRows />
         <div className="glist set">
           <NRow
@@ -495,29 +430,16 @@ export function AccountScreen() {
             }
           />
           <NRow
-            icon="logout"
+            icon="shield"
             t="退出所有设备"
-            sub="丢了手机或在别人的电脑上登录过时使用"
             onClick={() => void outEverywhere()}
           />
-        </div>
-        <div className="glist set">
-          <div className="row">
-            <span className="gi">
-              <Ico n="phone" />
-            </span>
-            <span className="tx">
-              <b>已登录</b>
-              <small>{email ? `这台设备 · ${email}` : "这台设备"}</small>
-            </span>
-            <button
-              type="button"
-              className="copy-btn"
-              onClick={() => void out()}
-            >
-              退出
-            </button>
-          </div>
+          <NRow
+            icon="logout"
+            t="退出登录"
+            val="这台设备"
+            onClick={() => void out()}
+          />
         </div>
         <div className="glist set">
           <button

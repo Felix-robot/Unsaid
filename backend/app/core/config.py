@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     SEARCH_API_BASE_URL: str = "https://api.siliconflow.cn/v1"
     SILICONFLOW_API_KEY: SecretStr | None = None
     SEARCH_CLOUD_REQUIRED: bool = True
+    # Speech to text (app.voice), on the same account; empty: no microphone.
+    VOICE_MODEL: str = ""
     SEARCH_MAX_BATCH_SIZE: int = 32
     SEARCH_MAX_TEXT_CHARS: int = 16_000
     AGENT_APPROVAL_TTL_MINUTES: int = 30

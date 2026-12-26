@@ -157,8 +157,8 @@ def test_read_cursor_is_monotonic_and_bounded(client: TestClient, db: Session) -
                            json={"client_message_id": str(uuid.uuid4()), "content": "未读"})
     assert incoming.status_code == 201
     assert client.get(f"/api/v1/communities/{community_id}", headers=member_headers).json()["my_unread_count"] == 1
-    # the owner hasn't read Tiro's welcome for the member yet (sent on the member's behalf)
-    assert client.get(f"/api/v1/communities/{community_id}", headers=owner_headers).json()["my_unread_count"] == 1
+    # nothing is posted when someone joins, and one's own message is not unread
+    assert client.get(f"/api/v1/communities/{community_id}", headers=owner_headers).json()["my_unread_count"] == 0
     sent = client.post(
         f"/api/v1/rooms/{room_id}/messages",
         headers=member_headers,
@@ -185,3 +185,29 @@ def test_read_cursor_is_monotonic_and_bounded(client: TestClient, db: Session) -
         json={"last_read_seq": 3},
     )
     assert too_high.status_code == 409
+
+
+def test_an_old_join_welcome_is_neither_shown_nor_counted(
+    client: TestClient, db: Session
+) -> None:
+    owner_headers, member_headers, _, community_id, room_id = messaging_fixture(client, db)
+    url = f"/api/v1/rooms/{room_id}/messages"
+    for text in ("你好", "欢迎新成员，长长的一段话"):
+        sent = client.post(
+            url, headers=owner_headers,
+            json={"client_message_id": str(uuid.uuid4()), "content": text},
+        )  # fmt: skip
+        assert sent.status_code == 201
+    old = db.get(CommunityMessage, uuid.UUID(sent.json()["id"]))
+    assert old is not None
+    old.kind, old.content_json = "TIROS_REPLY", {"type": "tiros_welcome"}
+    db.add(old)
+    db.commit()
+    got = client.get(url, headers=member_headers).json()
+    got = got if isinstance(got, list) else got.get("items") or got.get("messages")
+    assert [m["content"] for m in got] == ["你好"]
+    one = client.get(f"/api/v1/communities/{community_id}", headers=member_headers)
+    assert one.json()["my_unread_count"] == 1
+    mine = client.get("/api/v1/communities", headers=member_headers).json()
+    mine = mine if isinstance(mine, list) else mine["items"]
+    assert next(c for c in mine if c["id"] == community_id)["my_unread_count"] == 1

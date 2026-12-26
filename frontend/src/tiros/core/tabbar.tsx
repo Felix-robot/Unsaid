@@ -1,4 +1,4 @@
-/* TabBar (V9): four sections, icon only (each has an accessible name). The lens follows a drag; a tap just moves it. */
+/* TabBar (V9): two sections, icon only (each has an accessible name). The lens follows a drag; a tap just moves it. */
 import { useLayoutEffect, useRef } from "react"
 import type { GlisseSpring } from "../vendor/glisse"
 import { Ico, type IconName } from "./icons"
@@ -8,9 +8,7 @@ import { type Tab, useNav, useNavState } from "./nav"
 
 export const TABS: [Tab, IconName, string][] = [
   ["tiros", "star4", "Tiro"],
-  ["feed", "compass", "发现"],
-  ["msgs", "chat", "消息"],
-  ["mine", "person", "我"],
+  ["msgs", "chat", "星图，消息"],
 ]
 
 export function TabBar({ counts }: { counts: Partial<Record<Tab, number>> }) {

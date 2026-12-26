@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { CommunitiesService } from "@/client"
-import { useMe } from "../../api/me"
+import { qk, useMe } from "../../api/me"
 import { Ico } from "../../core/icons"
 import { Av, Blank, Loading, NavBar } from "../../core/kit"
 import {
@@ -16,7 +16,7 @@ import {
 } from "../../core/layers"
 import { type Nav, type Route, useNav } from "../../core/nav"
 import { clientId } from "../../core/util"
-import { Coach, guideDone } from "../tiros/coach"
+import { Coach, guideDone, profileIncomplete } from "../tiros/coach"
 import { BriefPreview } from "./brief"
 import {
   CODE_CHARS,
@@ -50,7 +50,7 @@ function CodeForm({ onDone }: { onDone: (code: string) => void }) {
     <form style={{ display: "contents" }} onSubmit={submit}>
       <header className="md-h">
         <h3>输入邀请码</h3>
-        <p>群成员可以在「群聊信息 › 邀请」里看到 6 位邀请码</p>
+        <p>群成员可以在「群资料 › 邀请」里看到 6 位邀请码</p>
       </header>
       <div className="md-b">
         <input
@@ -328,6 +328,13 @@ export function JoinCodeScreen({ r }: { r: Route }) {
       if (firstRun) {
         Coach.afterGuide(nav, room)
         nav.switchTab("tiros")
+      } else if (
+        res.status === "JOINED" &&
+        profileIncomplete(qc.getQueryData(qk.myProfile))
+      ) {
+        /* no line about oneself yet: that first, then the group */
+        Coach.wait(room)
+        nav.switchTab("tiros")
       } else nav.replace(room)
       if (res.status === "JOINED")
         toast(`已加入「${res.community_name}」`, "check")
@@ -436,9 +443,6 @@ export function JoinCodeScreen({ r }: { r: Route }) {
                   <span className="val mono-s">{code}（长期有效）</span>
                 </div>
               </div>
-              <p className="foot center">
-                入群只能用邀请码或二维码；加入后可以看到群成员的公开主页。
-              </p>
             </div>
           </>
         )}

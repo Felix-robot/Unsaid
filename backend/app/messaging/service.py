@@ -3,7 +3,7 @@ import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from sqlalchemy import and_, or_
 from sqlmodel import Session, col, func, select
@@ -306,6 +306,13 @@ def send_message(
     return message, True
 
 
+def _shown() -> Any:
+    """Join welcomes are no longer sent; the ones already in a group are not shown or counted."""
+
+    kind = col(CommunityMessage.content_json)["type"].as_string()
+    return func.coalesce(kind, "") != "tiros_welcome"
+
+
 def list_messages(
     session: Session,
     *,
@@ -317,7 +324,9 @@ def list_messages(
     room, membership = _active_room(session, room_id=room_id, user_id=user_id)
     community = session.get(Community, room.community_id)
     assert community is not None
-    query = select(CommunityMessage).where(CommunityMessage.room_id == room_id)
+    query = select(CommunityMessage).where(
+        CommunityMessage.room_id == room_id, _shown()
+    )
     if not community.history_visible_to_new_members:
         query = query.where(col(CommunityMessage.created_at) >= membership.joined_at)
     if before is not None:
@@ -486,6 +495,7 @@ def community_unread_count(
             col(CommunityMessage.deleted_at).is_(None),
             CommunityMessage.moderation_status == "VISIBLE",
             col(CommunityMessage.seq) > func.coalesce(MessageReadCursor.last_read_seq, 0),
+            _shown(),
         ))
     if not community.history_visible_to_new_members:
         statement = statement.where(col(CommunityMessage.created_at) >= membership.joined_at)
@@ -538,6 +548,7 @@ def community_unread_counts(
             col(CommunityMessage.deleted_at).is_(None),
             CommunityMessage.moderation_status == "VISIBLE",
             col(CommunityMessage.seq) > func.coalesce(MessageReadCursor.last_read_seq, 0),
+            _shown(),
             or_(col(Community.history_visible_to_new_members),
                 col(CommunityMessage.created_at) >= col(CommunityMembership.joined_at)),
         )

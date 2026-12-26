@@ -10,7 +10,6 @@ import { LegalSheet } from "../../auth/legal"
 import { BotPic } from "../../core/botpic"
 import { Loading, NavBar, NRow } from "../../core/kit"
 import { confirmDialog, openLayer, Sheet, toast } from "../../core/layers"
-import { useNav } from "../../core/nav"
 import { fmtSize } from "../../core/util"
 import { signOutHere } from "./accountApi"
 import { appVersion } from "./Settings"
@@ -93,7 +92,7 @@ export function StorageScreen() {
     if (
       !(await confirmDialog({
         title: "清除本机缓存？",
-        msg: "会清除这台设备上保存的 Tiros 数据（登录状态、外观设置、草稿等），并退出登录。你的账号、聊天记录、主页和帖子都在服务器上，不会被删除。",
+        msg: "会清除这台设备上保存的数据（登录状态、外观设置、草稿等），并退出登录。你的账号、聊天记录、主页都在服务器上，不会被删除。",
         ok: "清除并退出",
         danger: true,
       }))
@@ -119,7 +118,7 @@ export function StorageScreen() {
       <div className="scroll set-scroll">
         <div className="st-total">
           <b>{fmtSize(st.total + cache.n)}</b>
-          <small>这台设备上的 Tiros 数据</small>
+          <small>存在这台设备上，用来加快打开</small>
         </div>
         <div className="glist set">
           {rows.map(([label, n]) => (
@@ -138,9 +137,6 @@ export function StorageScreen() {
             </div>
           ))}
         </div>
-        <p className="foot">
-          这些内容只保存在这台设备的浏览器里，用来记住登录和你的设置、加快打开速度。你的账号、聊天记录、主页和帖子保存在服务器上。
-        </p>
         <div className="glist set">
           <button
             type="button"
@@ -157,7 +153,7 @@ export function StorageScreen() {
   )
 }
 
-/* ---------------- 关于 Tiros ---------------- */
+/* ---------------- 关于 ---------------- */
 const LIBS =
   "Tiros 网页版使用了以下开源软件：React、React DOM、TanStack Query、TanStack Router、axios、qrcode-generator（以上为 MIT 许可），jsQR（Apache-2.0 许可）。Tiros 形象使用的组件及其许可如下。"
 
@@ -191,7 +187,6 @@ function Licences() {
 }
 
 export function AboutScreen() {
-  const nav = useNav()
   const v = appVersion()
   return (
     <>
@@ -209,11 +204,6 @@ export function AboutScreen() {
         </div>
         <div className="glist set">
           <NRow
-            icon="help"
-            t="帮助中心"
-            onClick={() => void nav.push({ n: "help" })}
-          />
-          <NRow
             icon="file"
             t="用户协议"
             onClick={() => openLayer(<LegalSheet kind="terms" />, "sheet")}
@@ -229,7 +219,6 @@ export function AboutScreen() {
             onClick={() => openLayer(<Licences />, "sheet")}
           />
         </div>
-        <p className="foot">网页版每次打开都会使用最新版本，不需要手动更新。</p>
       </div>
     </>
   )

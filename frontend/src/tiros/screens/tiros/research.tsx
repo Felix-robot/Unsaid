@@ -293,7 +293,7 @@ export function ResearchCard({
           {card.status === "quota_exceeded" ? null : retry}
         </>
       )}
-      <p className="ai-mark">AI 生成{has ? ` · ${card.source_notice}` : ""}</p>
+      {has ? <p className="ai-mark">{card.source_notice}</p> : null}
     </div>
   )
 }

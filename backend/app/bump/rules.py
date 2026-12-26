@@ -78,10 +78,12 @@ def day_of(word, today):
 
 
 def fix_days(items, text, today):
-    """星期几由程序算。模型常把周末说的「下周四」多推一周"""
+    """星期几由程序算。模型常把周末说的「下周四」多推一周。只说了「中午」没说几点的，也在这里记下"""
     said = {
         d.weekday(): d
-        for w in re.findall(r"(?:下下|下|这|本)?个?(?:周|星期|礼拜)[一二三四五六日天]", text)
+        for w in re.findall(
+            r"(?:下下|下|这|本)?个?(?:周|星期|礼拜)[一二三四五六日天]", text
+        )
         for d in [day_of(w, today)]
     }
     out = []
@@ -93,7 +95,7 @@ def fix_days(items, text, today):
                 right = said.get(d.weekday())
                 if right and abs((right - d).days) in (7, 14):
                     w = {**w, "date": right.isoformat()}
-                wins.append(w)
+                wins.append({**w, "part": part_said(text, w.get("s"), w.get("e"))})
             i = {**i, "wins": wins}
         out.append(i)
     return out
@@ -159,6 +161,8 @@ def day_words(d, today):
         return "今天"
     if n == 1 and d.weekday() < 5:
         return "明天"
+    if (d.month, d.day) == (1, 1):
+        return "元旦"
     wk = (
         (d - dt.timedelta(d.weekday())) - (today - dt.timedelta(today.weekday()))
     ).days // 7
@@ -174,6 +178,8 @@ def win_words(w, today):
     s, e = w["s"], w["e"]
     if s <= 9 * 60 and e >= 21 * 60:
         return d
+    if w.get("part"):
+        return d + w["part"]
     for k in ("上午", "中午", "下午", "晚上"):
         if (s, e) == (PARTS[k][0] * 60, PARTS[k][1] * 60):
             return d + k
@@ -181,6 +187,36 @@ def win_words(w, today):
         return d + hour_words(s) + "以后"
     a, b = hour_words(s), hour_words(e)
     return d + a + "到" + (b[2:] if a[:2] == b[:2] else b)
+
+
+def meal_part(text):
+    """「今晚」「吃个晚饭」「午饭」"""
+    if re.search("今晚|明晚|晚饭|晚餐|夜宵", text):
+        return "晚上"
+    if re.search("午饭|午餐|中饭", text):
+        return "中午"
+    return "早上" if re.search("早饭|早餐", text) else None
+
+
+def part_said(text, s, e):
+    """「中午」 when that is all they said about the hour; None when they named one"""
+    if find_hours(text) != (None, None):
+        return None
+    for k in ("早上", "上午", "中午", "下午", "傍晚", "晚上"):
+        if (s, e) == (PARTS[k][0] * 60, PARTS[k][1] * 60) and (
+            k in text or k == meal_part(text)
+        ):
+            return k
+    return None
+
+
+def span(item):
+    """(from, to) that an agreed or written-down thing takes, in minutes; None: only the day is known"""
+    if item.get("s") is not None:
+        return item["s"], item.get("e") or item["s"] + 60
+    if item.get("part") in PARTS:
+        return PARTS[item["part"]][0] * 60, PARTS[item["part"]][1] * 60
+    return None
 
 
 # ---------- 谁对谁 ----------
@@ -229,6 +265,8 @@ def label(it, today):
     if k == "want":
         return "想约"
     if k == "act":
+        if it.get("tell"):
+            return it["act"]
         if it["act"].startswith("帮忙"):
             return "想请TA" + it["act"]
         if it["act"].startswith("你"):
@@ -277,7 +315,9 @@ def _wins(v, today):
         d = dt.date.fromisoformat(str(w["date"]))
         s, e = int(w["s"]), int(w["e"])
         if 0 <= (d - today).days <= 21 and 0 <= s < e <= 24 * 60:
-            out.append({"date": d.isoformat(), "s": s, "e": e})
+            p = w.get("part")  # 「中午」 as said, with no hour in it
+            fits = p in PARTS and (s, e) == (PARTS[p][0] * 60, PARTS[p][1] * 60)
+            out.append({"date": d.isoformat(), "s": s, "e": e, **({"part": p} if fits else {})})  # fmt: skip
     if not out:
         raise ValueError("时间不对")
     return out[:8]
@@ -293,7 +333,7 @@ def clean(raw, today):
         a = re.sub(r"[^\w\u4e00-\u9fff ]", "", str(raw["act"]))[:24].strip()
         # 日子和时段另有一条，不留在活动里
         a = re.sub(
-            r"^(?:想要|想|要|一起|今天|明天|后天|今晚|明晚|(?:下|这|本)?(?:周|星期|礼拜)[一二三四五六日天末]|早上|上午|中午|下午|傍晚|晚上)+(?=.{2})",
+            r"^(?:想要|想|要|一起|今天|明天|后天|今晚|明晚|元旦|(?:下|这|本)?(?:周|星期|礼拜)[一二三四五六日天末]|早上|上午|中午|下午|傍晚|晚上)+(?=.{2})",
             "",
             a,
         )
@@ -312,6 +352,10 @@ def clean(raw, today):
         if not a or SENSITIVE.search(a):
             raise ValueError("活动不对")
         it["act"] = a
+        if k == "act" and raw.get("still") is True:  # needs no time (app.bump.sky)
+            it["still"] = True
+            if raw.get("tell") is True:  # a message handed over: nothing is asked
+                it["tell"] = True
     elif k in ("time", "block"):
         it["wins"] = _wins(raw.get("wins"), today)
     elif k == "until":
@@ -370,6 +414,12 @@ def find_days(c, today):
         add(today + dt.timedelta(2))
     if re.search(r"明天|明晚|明儿", c):
         add(today + dt.timedelta(1))
+    if "元旦" in c:
+        add(
+            today
+            if (today.month, today.day) == (1, 1)
+            else dt.date(today.year + 1, 1, 1)
+        )
     for m in re.finditer(
         r"(下下|下|这|本)?个?(?:周|星期|礼拜)([一二三四五六日天末](?:[、和或跟]?[一二三四五六日天](?![点个]))*)",
         c,
@@ -461,7 +511,9 @@ def _favour(c):
     never let a favour shrink into 「见个面」"""
     if re.search(r"不(想|要|用|敢|好意思)(再)?(跟|向|找|让|请|把)", c):
         return ""
-    if m := re.search(r"(?:跟|向|找|问|和)TA借(?!给|口)(?:一下|个|一?[台本把件张])?" + _WHAT, c):
+    if m := re.search(
+        r"(?:跟|向|找|问|和)TA借(?!给|口)(?:一下|个|一?[台本把件张])?" + _WHAT, c
+    ):
         return "跟你借" + m.group(1)
     if m := re.search(r"把([^，。]{1,8}?)(借|还|送)给TA", c):
         return f"把{m.group(1)}{m.group(2)}给你"
@@ -593,7 +645,7 @@ def by_rules(text, mode, today, days_said=()):
         days = find_days(c, today)
         s, e = find_hours(c)
         rest = re.sub(
-            r"今天|今晚|今儿|明天|明晚|明儿|后天|(下下|下|这|本)?个?(周|星期|礼拜)[一二三四五六日天末]|[吧呢啊呀]",
+            r"今天|今晚|今儿|明天|明晚|明儿|后天|元旦|(下下|下|这|本)?个?(周|星期|礼拜)[一二三四五六日天末]|[吧呢啊呀]",
             "",
             c,
         )
@@ -610,7 +662,7 @@ def by_rules(text, mode, today, days_said=()):
             days = []  # “今天好累”不是在说有空
         part = next(
             (p for p in ("早上", "上午", "中午", "下午", "傍晚", "晚上") if p in c),
-            "晚上" if re.search("今晚|明晚", c) else None,
+            meal_part(c),
         )
         early = re.search(
             r"别太晚|不(想|能|要)?.{0,3}太晚|早点(结束|回|走|散|睡)|早些(结束|回)|不熬夜",
@@ -657,7 +709,11 @@ def by_rules(text, mode, today, days_said=()):
             if lo < hi:
                 add(
                     kind="block" if bad else "time",
-                    wins=[{"date": d.isoformat(), "s": lo, "e": hi} for d in ds],
+                    wins=[
+                        {"date": d.isoformat(), "s": lo, "e": hi}
+                        | ({"part": part} if part and s is None and e is None else {})
+                        for d in ds
+                    ],
                 )
             used = not (bad and re.search("有课|加班|上班|出差|开会|考试|补觉|有事", c))
             last = ds

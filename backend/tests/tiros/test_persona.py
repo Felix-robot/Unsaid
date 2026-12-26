@@ -6,7 +6,13 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from app.agent.models import AgentRun, AgentSession, MemoryProposal, Profile
+from app.agent.models import (
+    AgentMessage,
+    AgentRun,
+    AgentSession,
+    MemoryProposal,
+    Profile,
+)
 from app.agent.schemas import ProfilePatchArgs
 from app.agent.tools import ProposeProfilePatchTool, ToolContext
 from app.core.config import settings
@@ -199,6 +205,17 @@ def test_agent_prefill_only_applies_after_user_saves(
         agent_session_id=agent_session.id,
         run_id=agent_run.id,
     )
+    nothing = tool.execute(
+        context, ProfilePatchArgs(cards={"doing": {"summary": "正在推进一个项目"}})
+    )
+    assert nothing.ok is False and nothing.code == "PROFILE_PATCH_EMPTY"
+    db.add(
+        AgentMessage(
+            session_id=agent_session.id, seq=1, role="user",
+            content="做教育小程序，想找 20 个种子用户",
+        )
+    )  # fmt: skip
+    db.commit()
     invalid = tool.execute(
         context, ProfilePatchArgs(cards={"doing": {"project": "长" * 40}})
     )
@@ -213,7 +230,7 @@ def test_agent_prefill_only_applies_after_user_saves(
             tags=["教育", "小程序开发"],
         ),
     )
-    assert result.data["hint"] == "根据你和 Tiro 的对话预填了内容，保存后才会生效"
+    assert result.data["hint"] == "名片写好了，看一眼，没问题就点确认。"
     db.commit()
     assert result.ok is True
     proposal_id = result.data["proposal_id"]

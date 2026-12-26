@@ -9,6 +9,9 @@ from app.core.json_limits import ClientJson
 
 class AgentSessionCreate(BaseModel):
     title: str | None = Field(default=None, max_length=255)
+    # a thing on one's planet opened as its own talk (app/bump/things.py): the replies its sentences got
+    thing: Literal["flower", "stone", "kettle", "kite"] | None = None
+    about: list[uuid.UUID] = Field(default_factory=list, max_length=60)
 
 
 class AgentSessionUpdate(BaseModel):
@@ -300,20 +303,19 @@ class ProfilePatchArgs(BaseModel):
     cards: dict[str, Any] | None = Field(
         default=None,
         description=(
-            "个人主页三板块预填（以自然语言描述为主，只在用户确认保存后生效）："
-            "doing{summary<=300字（自然描述正在做什么、擅长什么方向或经历）; "
-            "可选补充 status: 探索方向|寻找想法|组建团队|已有项目, project<=30字, "
-            "progress: 想法|验证中|开发中|已上线, role<=30字}；"
-            "help_wanted{note<=300字（自然描述最近在找什么人、资源或帮助）; "
-            "可选快捷标签 options: [找合伙人|招募成员|找用户|求建议|求资源]}；"
-            "can_offer{summary<=300字（自然描述能给别人提供什么帮助、经验或资源）; "
-            "可选补充 projects|competitions|internships|works: [{text, url?}] 各<=5条}"
+            "个人主页三板块预填（用户确认后才生效）。每栏一句，不超过 30 字，只写用户说过的，没说到的栏不填："
+            "doing{summary 正在做什么; 用户明说才填 status: 探索方向|寻找想法|组建团队|已有项目, "
+            "project<=30字, progress: 想法|验证中|开发中|已上线, role<=30字}；"
+            "help_wanted{note 在找什么; "
+            "用户明说才填 options: [找合伙人|招募成员|找用户|求建议|求资源]}；"
+            "can_offer{summary 能帮什么; "
+            "用户明说才填 projects|competitions|internships|works: [{text, url?}] 各<=5条}"
         ),
     )
     tags: list[str] | None = Field(
         default=None,
         max_length=10,
-        description="建议新增的标签（会加在用户已有标签后面，不会替换），最多 10 个",
+        description="建议新增的标签（会加在用户已有标签后面，不会替换），3 到 5 个",
     )
 
 

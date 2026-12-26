@@ -1,8 +1,6 @@
-/* 编辑资料 (V9 editme): cover and avatar, name, Tiros 号, bio, school (self-declared), tags with up to three shown on
-   the page, and the entries to 三板块 and 「Tiros 眼中的你」. Every write sends If-Match.
-   A new account has no public page yet: the first text it saves (一句话介绍, 简介, 学校) creates the page with an
-   automatic Tiros 号 (from the email, changeable later). 「允许别人通过名字找到我」 is on by default for a new page
-   and sets search_visible (same switch as 隐私 › 谁可以通过搜索找到我). */
+/* 我的资料: cover and avatar, name, Tiros 号, bio, school (self-declared), tags (a sheet; up to three shown on the page)
+   and 「Tiro 眼中的你」. Every write sends If-Match. A new account has no public page yet: the first text it saves creates
+   the page with an automatic Tiros 号 (from the email, changeable later). Who can see or find me is in 设置 › 隐私. */
 import { type QueryClient, useQueryClient } from "@tanstack/react-query"
 import { type ChangeEvent, useRef, useState } from "react"
 import {
@@ -16,7 +14,7 @@ import {
 import { ifMatch, MEDIA_PX, uploadMedia, useMediaUrl } from "../../api/base"
 import { qk, useMe, useMyProfile } from "../../api/me"
 import { Ico } from "../../core/icons"
-import { Av, Loading, NavBar, NRow, SearchField, TRow } from "../../core/kit"
+import { Av, Loading, NavBar, NRow, SearchField } from "../../core/kit"
 import {
   closeLayer,
   openLayer,
@@ -26,15 +24,12 @@ import {
 } from "../../core/layers"
 import { useNav } from "../../core/nav"
 import { patchAuthor } from "../feed/api"
-import { usePrivacy } from "../settings/Privacy"
 import "./people.css"
 import {
-  cardsEmpty,
   ensurePublishConsent,
   errText,
   pk,
   putPublicProfile,
-  useMyCards,
   useMyInsights,
   useMyTags,
   useTagLibrary,
@@ -136,6 +131,7 @@ function TagSheet() {
   const lib = useTagLibrary()
   const [q, setQ] = useState("")
   const mine = tags.data?.tags ?? []
+  const featured = tags.data?.featured ?? []
   const has = (t: string) => mine.some((x) => same(x, t))
   const s = q.trim()
   const groups: [string, string[]][] = [
@@ -158,15 +154,37 @@ function TagSheet() {
   }
   return (
     <Sheet
-      title="添加标签"
+      title="标签"
       left={null}
       right={{ label: "完成", onClick: () => void closeLayer() }}
       snaps={[0.9]}
       cls="pp-tagsheet"
     >
       <p className="foot pp-tagsheet-n">
-        已选 {mine.length}/{MAX_TAGS} · 点按添加，再点一次移除
+        {mine.length
+          ? `已选 ${mine.length}/${MAX_TAGS}。点星标，选 ${MAX_FEATURED} 个显示在主页上`
+          : `最多 ${MAX_TAGS} 个，点一下添加`}
       </p>
+      {mine.length ? (
+        <div className="tags pp-mine">
+          {mine.map((t) => {
+            const on = featured.includes(t)
+            return (
+              <button
+                type="button"
+                key={t}
+                className={`tag press ${on ? "sel" : ""}`}
+                aria-pressed={on}
+                aria-label={on ? `不在主页显示 ${t}` : `在主页显示 ${t}`}
+                onClick={() => void toggleFeatured(qc, t)}
+              >
+                <Ico n="star4" />
+                {t}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
       <SearchField
         value={q}
         onChange={setQ}
@@ -218,13 +236,9 @@ export function EditMeScreen() {
   const qc = useQueryClient()
   const prof = useMyProfile()
   const tags = useMyTags()
-  const cards = useMyCards()
   const ins = useMyInsights()
   const cover = useMediaUrl(prof.data?.cover_media_id, MEDIA_PX.cover)
   const [busy, setBusy] = useState<"" | "avatar" | "cover">("")
-  const priv = usePrivacy()
-  /* before the page exists: whether the new page will be searchable (on by default, the user can turn it off) */
-  const [findDraft, setFindDraft] = useState(true)
   const coverIn = useRef<HTMLInputElement>(null)
   const avatarIn = useRef<HTMLInputElement>(null)
   const p = prof.data
@@ -261,7 +275,7 @@ export function EditMeScreen() {
             bio: "",
             institution: "",
             visibility: pub ? "PUBLIC" : "PRIVATE",
-            search_visible: pub && findDraft,
+            search_visible: pub,
             recommend_visible: true,
             reply_history_visible: false,
             ...extra,
@@ -294,19 +308,6 @@ export function EditMeScreen() {
       if (r !== "taken") return r
     }
     return false
-  }
-
-  const setFind = async (on: boolean) => {
-    if (!p) return setFindDraft(on)
-    const goPublic = on && p.visibility === "PRIVATE"
-    if (goPublic && !(await ensurePublishConsent("page"))) return
-    const ok = await savePublic({
-      search_visible: on,
-      recommend_visible:
-        on && (priv.data?.tiros_recommendable ?? p.recommend_visible),
-      ...(goPublic ? { visibility: "PUBLIC" as const } : {}),
-    })
-    if (ok) toast(on ? "别人现在可以搜到你" : "别人现在搜不到你", "check")
   }
 
   const editName = async () => {
@@ -432,7 +433,7 @@ export function EditMeScreen() {
   if (prof.isPending)
     return (
       <>
-        <NavBar t="编辑资料" />
+        <NavBar t="我的资料" />
         <div className="scroll em">
           <Loading />
         </div>
@@ -441,12 +442,11 @@ export function EditMeScreen() {
 
   const tagList = tags.data?.tags ?? []
   const featured = tags.data?.featured ?? []
-  const cardsLine = cardsEmpty(cards.data) ? "未填写" : "已填写"
   const pending = ins.data?.pending_count ?? 0
 
   return (
     <>
-      <NavBar t="编辑资料" />
+      <NavBar t="我的资料" />
       <div className="scroll em">
         <input
           ref={coverIn}
@@ -493,10 +493,7 @@ export function EditMeScreen() {
           </button>
         </div>
         {p ? null : (
-          <p className="foot pp-setup">
-            还没有主页。填写下面任意一项就会创建主页，并自动生成 Tiros
-            号（类似微信号，之后可以改），别人就能找到你。
-          </p>
+          <p className="foot pp-setup">填一项就有了主页，别人才能找到你。</p>
         )}
         <div className="glist">
           <NRow t="名字" val={me.name} onClick={() => void editName()} />
@@ -520,83 +517,13 @@ export function EditMeScreen() {
             val={p?.institution || "未填写"}
             onClick={() => void editText("institution")}
           />
-        </div>
-        <div className="glist pp-gap">
-          <TRow
-            t="允许别人通过名字找到我"
-            sub="别人可以用名字或 Tiros 号搜到你、关注你"
-            on={p ? p.visibility !== "PRIVATE" && p.search_visible : findDraft}
-            onChange={(on) => void setFind(on)}
-          />
-        </div>
-        <div className="cap">
-          标签
-          <span className="cap-r">
-            {tags.data ? `${tagList.length}/${MAX_TAGS}` : ""}
-          </span>
-        </div>
-        <div className="glist tags-edit">
-          {tagList.length ? (
-            tagList.map((t) => {
-              const on = featured.includes(t)
-              return (
-                <div className="row" key={t}>
-                  <span className="tx">
-                    <b>{t}</b>
-                    {on ? <small>显示在主页上</small> : null}
-                  </span>
-                  <button
-                    type="button"
-                    className={`icon-btn pp-star ${on ? "on" : ""}`}
-                    aria-pressed={on}
-                    aria-label={on ? `不在主页显示 ${t}` : `在主页显示 ${t}`}
-                    onClick={() => void toggleFeatured(qc, t)}
-                  >
-                    <Ico n="star4" />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn rm"
-                    aria-label={`移除 ${t}`}
-                    onClick={() => void toggleTag(qc, t)}
-                  >
-                    <Ico n="minus" />
-                  </button>
-                </div>
-              )
-            })
-          ) : (
-            <div className="row">
-              <span className="tx">
-                <b className="dim">还没有标签</b>
-              </span>
-            </div>
-          )}
-          <button
-            type="button"
-            className="row press add"
-            onClick={() => openLayer(<TagSheet />, "sheet")}
-          >
-            <span className="tx">
-              <b>添加标签</b>
-            </span>
-            <Ico n="plus" c="chev" />
-          </button>
-        </div>
-        <p className="foot">
-          主页上显示 {MAX_FEATURED}{" "}
-          个带星标的标签。取消一个星标，列表里的下一个标签会补上。
-        </p>
-        <div className="glist pp-gap">
           <NRow
-            t="三板块"
-            sub="在做什么、希望获得什么帮助、我能提供什么帮助"
-            val={cards.data ? cardsLine : ""}
-            onClick={() => void nav.push({ n: "cards" })}
+            t="标签"
+            val={tagList.length ? featured.join("、") || tagList[0] : "未填写"}
+            onClick={() => openLayer(<TagSheet />, "sheet")}
           />
           <NRow
             t="Tiro 眼中的你"
-            sub="AI 生成，你确认后才会展示"
             val={pending ? `${pending} 条待确认` : ""}
             onClick={() => void nav.push({ n: "insights" })}
           />

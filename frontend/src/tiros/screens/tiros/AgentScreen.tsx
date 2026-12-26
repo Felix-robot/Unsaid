@@ -1,5 +1,5 @@
-/* The Personal Agent page (V9 agent: the bot, its name, 人设 and 记忆 as two private cards) with the two
-   preference switches, and 编辑形象 (V9 botedit: shape, colour, material, hat over a live preview). */
+/* 我的 Tiro: the bot, one row each for name, look, 说话方式 and 记忆, and the only two switches for what it may use;
+   and 编辑形象 (V9 botedit: shape, colour, material, hat over a live preview). */
 import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useEffect, useState } from "react"
 import {
@@ -11,22 +11,23 @@ import {
   BOT_SHAPES,
   type BotLook,
 } from "../../core/bot"
-import { Ico, type IconName } from "../../core/icons"
+import { Ico } from "../../core/icons"
 import {
   Circle,
   errorText,
   Hdr,
+  NRow,
   Ph,
   PillBtn,
   Seg,
   TitlePill,
   TRow,
 } from "../../core/kit"
-import { openAlert, openMenu, openPrompt, toast } from "../../core/layers"
+import { openAlert, openPrompt, toast } from "../../core/layers"
 import { useNav } from "../../core/nav"
-import { DAY, startOfDay, toMs } from "../../core/util"
 import {
   agentErrorText,
+  STYLE_MAX,
   savePreference,
   useMemories,
   usePreference,
@@ -37,44 +38,6 @@ import {
   saveAgentName,
   useAgentIdentity,
 } from "./look"
-
-/** 今天更新 / 昨天更新 / 前天更新, otherwise the date */
-function updLabel(at: string | null | undefined) {
-  const t = toMs(at)
-  if (!t) return ""
-  const d = Math.round((startOfDay(Date.now()) - startOfDay(t)) / DAY)
-  if (d <= 0) return "今天更新"
-  if (d === 1) return "昨天更新"
-  if (d === 2) return "前天更新"
-  const x = new Date(t)
-  return `${x.getFullYear() === new Date().getFullYear() ? `${x.getMonth() + 1}月${x.getDate()}日` : `${x.getFullYear()}/${x.getMonth() + 1}/${x.getDate()}`}更新`
-}
-
-function AgCard({
-  icon,
-  title,
-  upd,
-  onClick,
-}: {
-  icon: IconName
-  title: string
-  upd: string
-  onClick: () => void
-}) {
-  return (
-    <button type="button" className="ag-card press" onClick={onClick}>
-      <span className="ag-ic">
-        <Ico n={icon} />
-      </span>
-      <span className="ag-lock" role="img" aria-label="仅你可见">
-        <Ico n="lock" />
-      </span>
-      <b>{title}</b>
-      <small className="caution">请谨慎访问</small>
-      <span className="ag-meta">{upd}</span>
-    </button>
-  )
-}
 
 type Flag = "use_memory" | "use_public_tags"
 
@@ -101,6 +64,25 @@ export function AgentScreen() {
       toast(errorText(e))
     }
   }
+  const editStyle = async () => {
+    if (!pref.data) return
+    const cur = pref.data.communication_style ?? ""
+    const v = await openPrompt({
+      title: "说话方式",
+      value: cur,
+      multiline: true,
+      max: STYLE_MAX,
+      placeholder: "比如：回复短一点，先给结果",
+      hint: "留空就按默认的来",
+    })
+    if (v == null || v === cur) return
+    try {
+      await savePreference(qc, { communication_style: v })
+      toast("已保存", "check")
+    } catch (e) {
+      toast(agentErrorText(e))
+    }
+  }
   const toggle = async (k: Flag, v: boolean) => {
     setOver((o) => ({ ...o, [k]: v }))
     try {
@@ -114,87 +96,49 @@ export function AgentScreen() {
     }
   }
   const flag = (k: Flag) => over[k] ?? pref.data?.[k] ?? true
-  const memUpd = mems.data?.reduce<string | null>(
-    (a, m) => (!a || toMs(m.created_at) > toMs(a) ? m.created_at : a),
-    null,
-  )
-
   return (
     <>
       <div className="scroll ag-scroll">
         <div className="ag-hero">
-          <div className="av-edit">
-            <AgentAv
-              look={agent.look}
-              size={132}
-              cls="xl"
-              live
-              name={agent.name}
-            />
-            <button
-              type="button"
-              className="pencil glass"
-              aria-label={`编辑 ${agent.name} 的形象和名称`}
-              aria-haspopup="menu"
-              onClick={(e) =>
-                openMenu(
-                  e.currentTarget,
-                  [
-                    {
-                      icon: "persona",
-                      label: "编辑形象",
-                      onClick: () => void nav.push({ n: "botedit" }),
-                    },
-                    {
-                      icon: "edit",
-                      label: "编辑名称",
-                      onClick: () => void editName(),
-                    },
-                  ],
-                  { label: `编辑 ${agent.name}` },
-                )
-              }
-            >
-              <Ico n="edit" />
-            </button>
-          </div>
+          <AgentAv
+            look={agent.look}
+            size={104}
+            cls="xl"
+            live
+            name={agent.name}
+          />
           <h1>{agent.name}</h1>
           <p className="sub">你的 Tiro</p>
         </div>
-        <div className="ag-cards">
-          <AgCard
-            icon="persona"
-            title="人设"
-            upd={updLabel(pref.data?.updated_at)}
-            onClick={() => void nav.push({ n: "role" })}
+        <div className="glist">
+          <NRow t="名字" val={agent.name} onClick={() => void editName()} />
+          <NRow t="形象" onClick={() => void nav.push({ n: "botedit" })} />
+          <NRow
+            t="说话方式"
+            val={pref.data?.communication_style?.trim() ? "已设" : "默认"}
+            onClick={() => void editStyle()}
           />
-          <AgCard
-            icon="brain"
-            title="记忆"
-            upd={updLabel(memUpd)}
+          <NRow
+            t="记忆"
+            val={mems.data?.length ? `${mems.data.length} 条` : ""}
             onClick={() => void nav.push({ n: "memory" })}
           />
         </div>
-        <div className="cap">找人和回复时</div>
         <div className="glist ag-prefs">
           <TRow
-            t="参考记忆"
-            sub="只用你确认过的记忆"
+            t="用上我的记忆"
+            sub="回复和找人时，只用你确认过的"
             on={flag("use_memory")}
             disabled={!pref.data}
             onChange={(v) => void toggle("use_memory", v)}
           />
           <TRow
-            t="参考公开标签"
-            sub="只看主页上公开的标签"
+            t="用上我的公开标签"
             on={flag("use_public_tags")}
             disabled={!pref.data}
             onChange={(v) => void toggle("use_public_tags", v)}
           />
         </div>
-        <p className="foot">
-          {agent.name} 的回复和推荐由 AI 生成，可能有误，请注意核实。
-        </p>
       </div>
       <Hdr
         l={<Circle icon="back" label="返回" onClick={() => void nav.pop()} />}

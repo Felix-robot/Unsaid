@@ -1,10 +1,10 @@
 """The small question every few days: private unless its owner says otherwise."""
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.agent.models import AgentMessage, utc_now
 from tests.agent.test_bump import Someone, pair
@@ -12,7 +12,23 @@ from tests.agent.test_bump import Someone, pair
 __all__ = ["pair"]
 
 
+def _hour_ago(who: Someone) -> None:
+    """Nobody has said a word for an hour; a small question keeps its own date."""
+
+    who.db.expire_all()
+    for row in who.db.exec(select(AgentMessage).where(AgentMessage.session_id == uuid.UUID(who.sid))).all():  # fmt: skip
+        if (row.content_json or {}).get("type") != "daily_ask":
+            row.created_at = min(_utc(row.created_at), utc_now() - timedelta(hours=1))
+            who.db.add(row)
+    who.db.commit()
+
+
+def _utc(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
 def ask(who: Someone) -> dict[str, Any] | None:
+    _hour_ago(who)
     who.post("/agent/profile-quiz:ensure", {"session_id": who.sid})
     said = who.get(f"/agent/sessions/{who.sid}/messages")
     last = said[-1] if said else {"content_json": {}}
@@ -74,3 +90,12 @@ def test_passing_twice_buys_two_quiet_weeks(
     age(db, second["id"], 15)
     third = ask(a)
     assert third and third["id"] != second["id"]
+
+
+def test_not_while_they_are_talking(pair: tuple[Someone, Someone]) -> None:
+    a, _ = pair
+    a.say("你好")
+    said = a.last()["id"]
+    a.post("/agent/profile-quiz:ensure", {"session_id": a.sid})
+    assert a.last()["id"] == said
+    assert ask(a)

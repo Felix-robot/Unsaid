@@ -1,0 +1,293 @@
+{
+ "version": 2,
+ "assets": {
+  "planet_own": "planet_own.webp",
+  "planet_mom": "planet_mom.webp",
+  "planet_aqing": "planet_aqing.webp",
+  "planet_ahe": "planet_ahe.webp",
+  "planet_zhouran": "planet_zhouran.webp",
+  "planet_far": "planet_far.webp",
+  "tiro_own": "tiro_own.webp",
+  "tiro_mom": "tiro_mom.webp",
+  "prop_lamp": "prop_lamp.webp",
+  "flower_bud": "flower_bud.webp",
+  "flower_half": "flower_half.webp",
+  "flower_bloom": "flower_bloom.webp",
+  "prop_kettle": "prop_kettle.webp",
+  "prop_kite": "prop_kite.webp",
+  "prop_stone_paper": "prop_stone_paper.webp",
+  "prop_basket": "prop_basket.webp",
+  "prop_calendar_blank": "prop_calendar_blank.webp",
+  "prop_mailbox": "prop_mailbox.webp",
+  "horizon_closeup": "horizon_closeup.webp",
+  "tiro_own_body": "tiro_own_body.webp",
+  "tiro_own_eye_l": "tiro_own_eye_l.webp",
+  "tiro_own_eye_r": "tiro_own_eye_r.webp",
+  "tiro_mom_body": "tiro_mom_body.webp",
+  "tiro_mom_eye_l": "tiro_mom_eye_l.webp",
+  "tiro_mom_eye_r": "tiro_mom_eye_r.webp",
+  "flat_own": "flat_own.webp",
+  "flat_mom": "flat_mom.webp",
+  "flat_aqing": "flat_aqing.webp",
+  "flat_ahe": "flat_ahe.webp",
+  "flat_zhouran": "flat_zhouran.webp",
+  "flat_far": "flat_far.webp",
+  "hut_red_off": "hut_red_off.webp",
+  "hut_blue_off": "hut_blue_off.webp",
+  "hut_mustard_off": "hut_mustard_off.webp",
+  "hut_sage_off": "hut_sage_off.webp",
+  "hut_plum_off": "hut_plum_off.webp",
+  "hut_red_on": "hut_red_on.webp",
+  "hut_blue_on": "hut_blue_on.webp",
+  "hut_mustard_on": "hut_mustard_on.webp",
+  "hut_sage_on": "hut_sage_on.webp",
+  "hut_plum_on": "hut_plum_on.webp",
+  "planet_satellite": "planet_satellite.webp",
+  "flat_satellite": "flat_satellite.webp",
+  "horizon_mom": "horizon_mom.webp"
+ },
+ "sizes": {
+  "planet_own": [
+   384,
+   384
+  ],
+  "planet_mom": [
+   384,
+   384
+  ],
+  "planet_aqing": [
+   384,
+   384
+  ],
+  "planet_ahe": [
+   384,
+   384
+  ],
+  "planet_zhouran": [
+   384,
+   384
+  ],
+  "planet_far": [
+   384,
+   384
+  ],
+  "tiro_own": [
+   376,
+   384
+  ],
+  "tiro_mom": [
+   381,
+   384
+  ],
+  "prop_lamp": [
+   278,
+   384
+  ],
+  "flower_bud": [
+   228,
+   384
+  ],
+  "flower_half": [
+   232,
+   384
+  ],
+  "flower_bloom": [
+   242,
+   384
+  ],
+  "prop_kettle": [
+   377,
+   384
+  ],
+  "prop_kite": [
+   359,
+   384
+  ],
+  "prop_stone_paper": [
+   384,
+   231
+  ],
+  "prop_basket": [
+   384,
+   348
+  ],
+  "prop_calendar_blank": [
+   384,
+   276
+  ],
+  "prop_mailbox": [
+   338,
+   384
+  ],
+  "horizon_closeup": [
+   1280,
+   264
+  ],
+  "tiro_own_body": [
+   376,
+   384
+  ],
+  "tiro_own_eye_l": [
+   52,
+   70
+  ],
+  "tiro_own_eye_r": [
+   54,
+   68
+  ],
+  "tiro_mom_body": [
+   382,
+   384
+  ],
+  "tiro_mom_eye_l": [
+   53,
+   67
+  ],
+  "tiro_mom_eye_r": [
+   53,
+   66
+  ]
+ },
+ "ridge": [
+  0.6477,
+  0.6326,
+  0.6061,
+  0.5795,
+  0.5682,
+  0.5455,
+  0.5227,
+  0.5038,
+  0.4848,
+  0.4735,
+  0.4583,
+  0.4394,
+  0.4242,
+  0.4053,
+  0.3939,
+  0.3826,
+  0.3636,
+  0.3598,
+  0.3409,
+  0.3295,
+  0.322,
+  0.3144,
+  0.3068,
+  0.2955,
+  0.2841,
+  0.2727,
+  0.2652,
+  0.2614,
+  0.25,
+  0.2462,
+  0.2386,
+  0.2311,
+  0.2235,
+  0.2197,
+  0.2083,
+  0.2045,
+  0.2008,
+  0.197,
+  0.1894,
+  0.1856,
+  0.1818,
+  0.178,
+  0.1705,
+  0.1705,
+  0.1629,
+  0.1591,
+  0.1553,
+  0.1515,
+  0.1477,
+  0.1477,
+  0.1477,
+  0.1515,
+  0.1515,
+  0.1515,
+  0.1515,
+  0.1591,
+  0.1591,
+  0.1667,
+  0.1629,
+  0.178,
+  0.1856,
+  0.1932,
+  0.2045,
+  0.2121,
+  0.2197
+ ],
+ "calTiles": [
+  [
+   0.1953,
+   0.1491,
+   0.5039,
+   0.6043
+  ],
+  [
+   0.4727,
+   0.1897,
+   0.7891,
+   0.6531
+  ]
+ ],
+ "tiroRig": {
+  "tiro_own": {
+   "body": "tiro_own_body",
+   "eye_l_key": "tiro_own_eye_l",
+   "eye_r_key": "tiro_own_eye_r",
+   "eye_l": {
+    "cx": 0.39257,
+    "cy": 0.49809,
+    "crop_cx": 0.39442,
+    "crop_cy": 0.5,
+    "w": 0.10359,
+    "h": 0.13672,
+    "eye_w": 0.08765,
+    "eye_h": 0.12109
+   },
+   "eye_r": {
+    "cx": 0.61984,
+    "cy": 0.49799,
+    "crop_cx": 0.62151,
+    "crop_cy": 0.49805,
+    "w": 0.10757,
+    "h": 0.13281,
+    "eye_w": 0.09163,
+    "eye_h": 0.11719
+   }
+  },
+  "tiro_mom": {
+   "body": "tiro_mom_body",
+   "eye_l_key": "tiro_mom_eye_l",
+   "eye_r_key": "tiro_mom_eye_r",
+   "eye_l": {
+    "cx": 0.37676,
+    "cy": 0.49608,
+    "crop_cx": 0.37819,
+    "crop_cy": 0.49707,
+    "w": 0.10413,
+    "h": 0.13086,
+    "eye_w": 0.08841,
+    "eye_h": 0.11523
+   },
+   "eye_r": {
+    "cx": 0.60507,
+    "cy": 0.49547,
+    "crop_cx": 0.60806,
+    "crop_cy": 0.49609,
+    "w": 0.10413,
+    "h": 0.12891,
+    "eye_w": 0.08841,
+    "eye_h": 0.11328
+   }
+  }
+ },
+ "planetTemp": {
+  "horizon_closeup": "cool",
+  "planet_own": "cool",
+  "planet_aqing": "cool",
+  "planet_zhouran": "cool",
+  "planet_far": "cool",
+  "planet_mom": "warm",
+  "planet_ahe": "warm"
+ }
+}
