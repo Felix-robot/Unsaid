@@ -99,6 +99,6 @@ body:has([data-theme="light"]) .cg-sheet {
 .cg-sheet .cg-btns .lg-btn.cg-sec {
   background: transparent;
   color: var(--cg-ink2);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--cg-line);
   border: 0;
 }

@@ -558,12 +558,7 @@ export function MsgsScreen() {
           <button
             type="button"
             className="search-cap glass"
-            onClick={() =>
-              void nav.push(
-                { n: "search", p: { scope: "msgs" } },
-                { fade: true },
-              )
-            }
+            onClick={() => void nav.push({ n: "msearch" }, { fade: true })}
           >
             <Ico n="search" />
             <span>搜索聊天记录</span>

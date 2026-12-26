@@ -794,10 +794,20 @@ export function TirosScreen() {
         </div>
         {say ? (
           <div className="say-to">
-            给{say.name}带话
             <button
               type="button"
-              className="press"
+              className="press pill on"
+              onClick={() =>
+                document
+                  .querySelector<HTMLTextAreaElement>(".dock textarea")
+                  ?.focus()
+              }
+            >
+              给{say.name}带话
+            </button>
+            <button
+              type="button"
+              className="press pill"
               onClick={() => setWorld({ say: null })}
             >
               不带了
