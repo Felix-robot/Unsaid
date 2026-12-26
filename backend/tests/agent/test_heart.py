@@ -204,6 +204,18 @@ def test_off_means_off(room: Room) -> None:
     assert a.id not in about
 
 
+def test_the_host_takes_part_like_anyone(room: Room) -> None:
+    a = room.people[0]
+    assert room.round() == len(room.people)  # not before saying yes
+    room.close()
+    room.host.post("/hearts/consent", {"yes": True})
+    wish(room.host, a)
+    wish(a, room.host)
+    assert room.round() == len(room.people) + 1
+    room.close()
+    assert "heart_match" in sees(a) and "heart_match" in sees(room.host)
+
+
 def test_newcomers_are_invited_once(room: Room, client: TestClient, db: Session) -> None:
     late = Someone(client, db, "后来" + uuid.uuid4().hex[:3])
     client.post(f"/api/v1/invite-codes/{room.code}:join", headers={**late.headers, "Idempotency-Key": f"h-{late.id}"})
@@ -277,7 +289,7 @@ def test_too_few_people_get_a_look_back_and_no_question(room: Room, monkeypatch:
     assert room.round() == 0
     for p in room.people:
         said = p.last()
-        assert said["content_json"] == {"type": "heart_recap"} and str(len(room.people)) in said["content"]
+        assert said["content_json"] == {"type": "heart_recap"} and str(len(room.people) + 1) in said["content"]
     assert a.name not in b.last()["content"]
     room.close()
     count = len(b.get(f"/agent/sessions/{b.sid}/messages"))
@@ -399,7 +411,7 @@ def test_canary(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
 
     def model(system: str, text: str, **_: Any) -> dict[str, Any]:
         prompts.append(system + text)
-        return {"ask": "回看今天，以后还想继续联系吗？"}
+        return {"ask": "回看今天，你以后还想继续联系吗？"}
 
     monkeypatch.setattr(L, "key", lambda: "k")
     monkeypatch.setattr(L, "model", model)
@@ -506,7 +518,9 @@ def test_the_screen_counts_what_both_agreed(room: Room) -> None:
 @pytest.mark.parametrize(
     "text",
     ["小满好像也想继续联系你，你呢？", "有人惦记你，是小满，想联系吗？", "小满在等你，要联系吗？",
-     "还想和TA联系吗？", "想和小满继续联系", "小满也说想见你，要不要联系？"],
+     "还想和TA联系吗？", "想和小满继续联系", "小满也说想见你，要不要联系？",
+     "小满，今天π客松快散了，以后还想跟房间里哪位继续联系吗？", "嗨小满，你以后还想联系吗？", "今天在客松，小满，你还想继续联系吗？",
+     "你以后还想和小满或者谁联系？"],
 )  # fmt: skip
 def test_no_wish_is_made_up(text: str) -> None:
     assert not heart.sound(text, "小满")
@@ -516,7 +530,7 @@ def test_plain_wording_passes_its_own_check() -> None:
     for lines in C.FALLBACK.values():
         for line in lines:
             assert heart.sound(line.format(name="小满", room="碰一下", event="2026 π客松现场"), "小满"), line
-    assert heart.sound("在碰一下认识了小满，回去以后还想继续联系吗？", "小满")
+    assert heart.sound("今天在碰一下，你和小满待在同一个房间，以后还想继续联系吗？", "小满")
 
 
 def test_a_memory_set_aside_comes_back(room: Room) -> None:

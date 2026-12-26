@@ -9,6 +9,7 @@ if database_url.startswith("sqlite"):
     engine = create_engine(
         database_url, pool_pre_ping=True, connect_args={"check_same_thread": False}
     )
+    REQUESTS_AT_ONCE = 10
 else:
     # One api process: 10 steady connections plus 10 for bursts. A request
     # that cannot get one within DB_POOL_TIMEOUT fails instead of queueing
@@ -20,6 +21,8 @@ else:
         max_overflow=settings.DB_MAX_OVERFLOW,
         pool_timeout=settings.DB_POOL_TIMEOUT,
     )
+    # a few are left for the timers and for requests that need a second one (app.core.gate)
+    REQUESTS_AT_ONCE = max(4, settings.DB_POOL_SIZE + settings.DB_MAX_OVERFLOW - 4)
 
 
 # make sure all SQLModel models are imported (app.models) before initializing DB

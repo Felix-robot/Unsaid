@@ -563,11 +563,14 @@ def plan(
 # ---------- 偶尔问问: the words ----------
 def sound(text: str, name: str) -> bool:
     text = text.strip()
-    return (
+    return bool(
         name in text
         and text.endswith(("？", "?"))
         and "\n" not in text
         and len(text) <= C.MAX_LEN + len(name)
+        and "你" in text
+        # 「小满，今天……」 speaks to the one asked about instead of the one asked
+        and not re.search(rf"(^|[。！，,]){re.escape(name)}[，,！：:]|(嗨|嘿|哈喽|你好)[，, ]?{re.escape(name)}", text)
         and not C.FORBIDDEN.search(text.replace(name, "TA"))
     )
 

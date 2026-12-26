@@ -10,7 +10,9 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from app.api.main import api_router
 from app.core.config import settings
+from app.core.db import REQUESTS_AT_ONCE
 from app.core.error_messages import chinese_detail
+from app.core.gate import DatabaseGate
 from app.core.middleware import (
     BodySizeLimitMiddleware,
     RequestContextMiddleware,
@@ -129,6 +131,15 @@ async def server_busy_handler(request: Request, exc: ServerBusyError) -> JSONRes
 
 # Middleware, listed from the innermost to the outermost (each add_middleware
 # call wraps the ones before it).
+app.add_middleware(
+    DatabaseGate,
+    limit=REQUESTS_AT_ONCE,
+    prefix=settings.API_V1_STR,
+    skip=(
+        f"{settings.API_V1_STR}/media/uploads/",
+        f"{settings.API_V1_STR}/utils/health-check",
+    ),
+)
 app.add_middleware(
     BodySizeLimitMiddleware,
     max_bytes=settings.MAX_REQUEST_BODY_BYTES,
