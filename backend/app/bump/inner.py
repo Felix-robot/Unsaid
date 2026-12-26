@@ -44,6 +44,8 @@ PROMPT = """你是 Tiro，{me}的老朋友。TA在跟你说心里话。你现在
 TA只是想说说、累了，就听着，不必追问，也不必整理。
 对方是男是女没说过，就写 TA。
 
+{plain}
+
 【什么时候整理】
 TA说清楚了自己想要什么（想见一面、想要个答案、想拒绝、想先歇歇），done 就是 true；说了三四句还没说清，也可以把已有的整理出来。{hurry}
 done 为 true 时，say 只写一句短的，比如「我把你说的放在一起，你看看」，不再提问。
@@ -77,16 +79,17 @@ def talk(text: str, turns: list[dict[str, str]], me: str, rounds: int) -> dict[s
         hurry = "TA在问你的主意：给一句具体的、做得到的，不反问。"
     try:
         d = L.model(
-            PROMPT.format(me=me, hurry=hurry),
+            PROMPT.format(me=me, hurry=hurry, plain=L.PLAIN),
             "\n".join(("TA：" if t["r"] == "me" else "你：") + t["t"] for t in turns)
             + "\n【TA现在说】"
             + text,
             heat=0.6,
             size=400,
+            shape=L.fits(L.Inner),
         )
     except Exception:
         logger.warning("inner talk fell back", exc_info=True)
-        return {"say": "嗯，我听着。这里面你最放不下的是哪一点？", "card": None}
+        return {"say": "嗯，我听着。最放不下的是哪件事？", "card": None}
     if d.get("other") is True:
         return None
     say = str(d.get("say") or "").strip()[:120] or "嗯，我听着。"
@@ -101,7 +104,7 @@ def talk(text: str, turns: list[dict[str, str]], me: str, rounds: int) -> dict[s
     if not (wish or d.get("done") is True) or not want and not (saw and guess):
         return {"say": say, "card": None}
     # what happened is not a wish, a fear or a guess
-    saw = [x for x in saw if not re.search(r"想|怕|猜|觉得|好像|难过|好累|不知道|拒绝", x) and x not in want]
+    saw = [x for x in saw if not re.search(r"想|怕|猜|觉得|好像|难过|委屈|好累|不知道|拒绝", x) and x not in want]
     guess = [re.sub(r"^我?(猜|觉得)是?", "", x) for x in guess if x not in want]
     return {"say": LAID, "card": {"saw": saw, "guess": guess, "want": want}}
 

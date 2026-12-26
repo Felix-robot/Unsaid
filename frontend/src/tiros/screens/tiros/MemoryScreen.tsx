@@ -367,7 +367,7 @@ export function MemoryScreen() {
           </Rows>
         </div>
         <p className="foot">
-          记住只为更懂你，不会自动替你告诉对方。
+          Tiro 记这些，是为了下次跟你聊天用得上。它不会自己告诉别人。
           <br />
           只有你能看到。{agent.name} 只在你确认后记住，随时可以修改或删除。
         </p>

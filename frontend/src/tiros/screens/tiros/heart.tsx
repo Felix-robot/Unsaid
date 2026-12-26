@@ -136,7 +136,7 @@ export function HeartInvite({ sid }: { sid: string | null }) {
     )
   return (
     <TwoWays
-      note="选「可以」以后，我也可能拿你去问别人。不外传你说过的话。"
+      note="选了「可以」，我也可能去问别人想不想和你继续联系。你跟我说过的话不会带出去。"
       no="不用了"
       yes="可以"
       busy={busy}
@@ -244,7 +244,7 @@ export function HeartDraft({
   return (
     <div className="pa-quiz bp">
       <Kinds kinds={card.kinds} value={kind} onPick={setKind} />
-      <p className="qz-use">放下，就是同意我按固定时间也问问你。</p>
+      <p className="qz-use">放了以后，到固定时间我也会来问你。</p>
       <button
         type="button"
         className="btn primary sm press"
@@ -295,7 +295,7 @@ function HeartSheet() {
         <b>可以问我</b>
         {d.agreed
           ? "关掉以后不再问你，放着的也会收回。"
-          : "打开以后，我按固定时间问问大家还想和谁继续联系，也算你一个。"}
+          : "打开以后，到固定时间我会问你还想不想和某个人联系，也可能拿这句去问别人。"}
       </span>
       <i>{d.agreed ? "已打开" : "打开"}</i>
     </button>
@@ -357,7 +357,7 @@ function HeartSheet() {
         放在 Tiro 这儿
       </button>
       <p className="qz-use">
-        到时间自己消失，之前随时能收回。我不看你们聊了什么。
+        到期自动消失，之前随时能收回。我不看你们聊了什么。
       </p>
       {d.mine.length ? (
         <div className="ht-mine">

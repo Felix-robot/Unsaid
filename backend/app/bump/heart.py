@@ -585,16 +585,16 @@ def word(card: Candidate) -> tuple[str, int]:
     L.SPENT.set(0)
     try:
         fact = "两个人在这儿说好过一件事" if c["met"] else "两个人都在这个房间里，不一定说过话"  # fmt: skip
-        got = L.model(
+        text = L.model(
             C.SYSTEM_PROMPT,
-            f"对方：{c['person']}\n活动：{c['event']}\n房间：{c['room']}\n事实：{fact}",
+            f"对方：{c['person']}\n活动：{c['event']}\n房间：{c['room']}\n事实：{fact}\n这次{_rng.choice(C.OPENINGS)}",
             timeout=C.TIMEOUT, heat=C.HEAT, size=200,
+            shape=L.one_line("ask", lambda v: sound(v, c["person"])),
         )  # fmt: skip
-        text = re.sub(r"\s+", " ", str(got.get("ask") or "")).strip()
     except Exception:
         logger.warning("a question fell back to the plain wording", exc_info=True)
-        text = ""
-    return (text if sound(text, c["person"]) else plain), L.SPENT.get()
+        text = plain
+    return text, L.SPENT.get()
 
 
 def _event(session: Session, room: Community) -> str:

@@ -374,7 +374,7 @@ def test_nobody_is_pressed_for_a_reason(pair: tuple[Someone, Someone]) -> None:
     bump = send(a, a.say(f"想约{b.name}周六打球"))
     b.post(f"/bumps/{bump['id']}:decline", {"stop": False, "word": ""})
     out = a.say(f"你去问问{b.name}到底为什么拒绝我")
-    assert "不去追问" in out["content"], out
+    assert "原因我不去问" in out["content"], out
     # asking again for another day is still fine
     assert a.say(f"想约{b.name}周日打球")["content_json"]["type"] == "bump_draft"
 

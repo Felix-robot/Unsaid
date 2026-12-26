@@ -13,11 +13,14 @@ import re
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextvars import ContextVar
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, model_validator
 
 from app.agent.models import AiTokenUsage
 from app.bump import rules as U
 from app.core.config import settings
-from app.llm.tasks import run_json_task
+from app.llm.tasks import THINK_ROOM, run_json_task
 
 logger = logging.getLogger(__name__)
 MAX_TOKENS = 900
@@ -27,23 +30,31 @@ def key():
     return settings.LLM_PROVIDER == "openai"
 
 
-POOL = ThreadPoolExecutor(12, thread_name_prefix="bump-llm")
-SECOND = 2.5  # 平时 1 秒左右就回；这么久还没回，再问一遍，谁先回用谁
+POOL = ThreadPoolExecutor(20, thread_name_prefix="bump-llm")
+THINK = True  # 第一遍带思考（多数 1 到 2 秒）；补问的那遍不带，要的是快
+SECOND = 4.0  # 这么久还没回，或者回来的格式不对，再问一遍，谁先合格用谁
 
 
-def model(system, user, timeout=9, heat=0.3, size=MAX_TOKENS):
-    def ask():
-        return run_json_task(
+def model(system, user, timeout=12, heat=0.3, size=MAX_TOKENS, shape=None):
+    """shape：收下模型的 JSON，返回整理好的；不合格就抛错，当成没回。
+    DeepSeek 只保证是 JSON，不保证字段对，开了思考还偶尔整段空白，所以格式由程序把关。"""
+    used = []
+
+    def ask(think):
+        out, tokens = run_json_task(
             system,
             {"message": user},
             lambda _p: {},
             timeout=timeout,
-            max_tokens=size,
+            max_tokens=size + THINK_ROOM if think else size,
             temperature=heat,
+            think=think,
         )
+        used.append(tokens)
+        return shape(out) if shape else out
 
     end = time.monotonic() + timeout
-    calls = [POOL.submit(ask)]
+    calls = [POOL.submit(ask, THINK)]
     left, failed = set(calls), None
     while left:
         room = max(0.0, end - time.monotonic())
@@ -52,21 +63,104 @@ def model(system, user, timeout=9, heat=0.3, size=MAX_TOKENS):
         )
         good = next((f for f in done if f.exception() is None), None)
         if good is not None:
-            out, tokens = good.result()
+            out = good.result()
             break
         failed = next((f.exception() for f in done), failed)
         if time.monotonic() >= end:
-            raise failed or TimeoutError("model")
+            break
         if len(calls) == 1:
-            calls.append(POOL.submit(ask))
+            calls.append(POOL.submit(ask, False))
             left = {*left, calls[1]}
-    else:
+    SPENT.set(SPENT.get() + sum(used))  # 不合格的那遍也花了钱
+    if good is None:
         raise failed or TimeoutError("model")
-    SPENT.set(SPENT.get() + tokens)
     return out
 
 
 SPENT = ContextVar("bump_tokens", default=0)
+
+
+# ---------- 模型回来的东西长什么样 ----------
+def _line(v):
+    """一句话：不带换行、破折号、代码块和引号壳"""
+    if not isinstance(v, str):
+        raise ValueError("要一句话")
+    v = re.sub(r"\s*(?:—+|–)\s*", "，", " ".join(v.split())).strip("，\"“” ")
+    if len(v) > 120 or re.search(r"[{}`*#]|\bp\d+：", v):
+        raise ValueError("这句话不能直接给人看")
+    return v
+
+
+def _none(v):
+    return None if v in ("", "null", "None") else v
+
+
+def _list(v):
+    return v if isinstance(v, list) else []
+
+
+Line = Annotated[str, BeforeValidator(_line)]
+Texts = Annotated[
+    list[str], BeforeValidator(lambda v: [x for x in _list(v) if isinstance(x, str)])
+]
+
+
+class Heard(BaseModel):
+    """LISTEN 的回答。take 里每一条再由 rules.clean 按类型核对"""
+
+    say: Annotated[Line, BeforeValidator(lambda v: v or 0)]
+    do: Literal["chat", "ask", "draft", "decline", "find"]
+    mode: Annotated[
+        Literal["meet", "team", "peace"] | None, BeforeValidator(_none)
+    ] = None
+    who: Annotated[str | None, BeforeValidator(_none)] = None
+    take: Annotated[
+        list[dict], BeforeValidator(lambda v: [x for x in _list(v) if isinstance(x, dict)])
+    ] = []
+    keep: Texts = []
+    saw: Texts = []
+    guess: Texts = []
+
+
+class Inner(BaseModel):
+    """inner.PROMPT 的回答"""
+
+    say: Line = ""
+    done: bool = False
+    other: bool = False
+    saw: Texts = []
+    guess: Texts = []
+    want: Annotated[str, BeforeValidator(lambda v: v if isinstance(v, str) else "")] = ""
+
+    @model_validator(mode="after")
+    def spoke(self):
+        if not self.say and not self.other:
+            raise ValueError("没有回话")
+        return self
+
+
+def fits(kind):
+    return lambda d: kind.model_validate(d).model_dump()
+
+
+def one_line(field, ok):
+    """只要一句话的：取出来，过了 ok 才算"""
+
+    def shape(d):
+        line = _line(d.get(field))
+        if not ok(line):
+            raise ValueError("这句不合格")
+        return line
+
+    return shape
+
+
+# 几处提示词共用：不要 AI 腔（规则来自 humanizer-zh-cn）
+PLAIN = """【别写成这样】
+- 不用破折号，不用比喻、金句、排比，不用「不是……而是……」「不只是……更是……」。
+- 不总结TA的感受，不加感慨：「挺磨人的」「听起来……」「能感觉到……」「这两样一起搁着」都不要。
+- 不说「值得」「其实」「慢慢来」「别着急」「没关系」这类安慰套话。没有新东西可说，就短一点。
+- 一句能说完就一句。用词跟着TA走，TA没用的大词不要用。"""
 
 
 def bill(session, user_id):
@@ -97,6 +191,8 @@ LISTEN = """你是 Tiro，{me}的私人助手，像跟了TA很久的老朋友。
 【你说话的样子】
 像朋友发微信：短、具体、接着TA刚说的往下说，一般 10 到 35 个字。不用「好的呀」「收到」「没问题哦」「作为AI」这类话，不用感叹号堆热情，不夸TA，不分析对方喜不喜欢TA，不劝TA表白。一次最多问一个问题。只能去找对方的 Tiro，别的事（订座、查资料）你做不到，别答应。TA说过的事别再问。
 
+{plain}
+
 【只输出一个 JSON】
 {{"say":"你要说的话","do":"chat|ask|draft|decline|find","mode":"meet|team|peace|null","who":"人的编号或 null","take":[],"keep":[],"saw":[],"guess":[]}}
 mode：meet 是见面、吃饭、一起玩；team 是拉人入伙，一起做项目、比赛、作业，或请人帮忙做事；peace 是和好、把话说开。
@@ -115,6 +211,7 @@ do 怎么选：
 - 有几个时间就写几个 wins。「下午」是 840 到 1080，「晚上」是 1080 到 1320，「中午」660 到 840，「上午」540 到 720，全天 540 到 1320。
 - 问句不是事实。「在哪里见」「几点好」说明还没定，不要写成地点或时间，在 say 里接一句就行。
 - 没说过的不要写。
+- say 里说会带上、会记上的要求，take 里必须有对应的一条 detail（「不想走太多路」写「别走太多路」）。只在 say 里说了等于没带。
 - act 和 detail 是说给对方听的：「我」是{me}，「你」是对方。两个人一起做的事直接写（「看展」「吃火锅」）。一方替另一方做、给、借、教、讲的，一定写清谁对谁，照TA的原意：TA说「想让她教我弹吉他」写「你教我弹吉他」，「我教她」写「我教你弹吉他」，「把相机借给她」写「把相机借给你」，「跟她借相机」写「跟你借相机」，「买她那台显示器」写「买你那台显示器」，「想看你们产品怎么用」写「看你们产品怎么用」，「让她来看我演出」写「你来看我的演出」，「加入他的项目」写「加入你的项目」，「带她去我们球队」写「带你去我们球队」，「给她看我拍的照片」写「给你看我拍的照片」。
 - 对方为TA做的事（拍照、搬家、还书）是要办的正事，一定写成 act，别只写时间。要见的是对方的朋友、家人，也是找对方，写「见见你的朋友」。
 - 答应带着条件的，条件一定写进 detail（「便宜点我就买」写「便宜点就买」，「能带朋友就去」写「想带个朋友」），不能只写答应。要卖东西给对方，act 写「把显示器卖给你」，不要只写「看显示器」。
@@ -300,7 +397,7 @@ def by_model(text, c, today):
         if deal
         else ""
     )
-    sys = LISTEN.format(me=c["me"], role=role, schema=SCHEMA)
+    sys = LISTEN.format(me=c["me"], role=role, schema=SCHEMA, plain=PLAIN)
     cal = "，".join(
         f"{'下' * (((today + dt.timedelta(i)) - (today - dt.timedelta(today.weekday()))).days // 7)}"
         f"周{U.DAYS[(today + dt.timedelta(i)).weekday()]} {today + dt.timedelta(i)}"
@@ -358,7 +455,7 @@ def by_model(text, c, today):
             )
         )
     u.append("【TA现在说】" + text)
-    d = model(sys, "\n".join(u))
+    d = model(sys, "\n".join(u), shape=fits(Heard))
     for x in d.get("take") or []:  # act 是TA说给对方听的，自己的名字就是「我」
         if isinstance(x, dict) and isinstance(x.get("act"), str) and len(c["me"]) > 1:
             v = x["act"].replace(c["me"], "我")
@@ -656,8 +753,8 @@ def heard(text, c, today):
 
 
 # ---------- 说得自然一点 ----------
-SPEAK = """把下面的事实说成一句中文，像朋友之间说话，自然、不套话。只输出 {"line":"..."}。
-要求：不超过 %d 字；标了「原样」的词必须一字不改地出现；不添加任何别的事、理由、情绪、语气评价；不用感叹号、不用表情、不用「诚邀」「期待」「方便的话」。
+SPEAK = """把下面的事实说成一句中文，像朋友在微信里转告一件事，平实，不套话。只输出 JSON：{"line":"..."}。
+要求：不超过 %d 字；标了「原样」的词必须一字不改地出现；写着「没定」「无」的不要提；不添加任何别的事、理由、情绪、语气评价；不用感叹号、不用表情、不用破折号，不用「诚邀」「期待」「方便的话」「一起探索」。
 %s"""
 TIMEY = re.compile(
     r"(?:下?周[一二三四五六日天末])|今天|今晚|明天|明晚|后天|上午|中午|下午|晚上|早上|傍晚|(?:十[一二]?|[一二两三四五六七八九]|\d+)点半?|\d+"
@@ -668,7 +765,7 @@ WHY_NO = re.compile(
     r"(为什么|为啥|为何|怎么|凭什么|原因|到底|是不是|真的?).{0,10}(拒绝|不来|不去|不方便|不想|不约|不肯|不愿|没空|推掉|推了|讨厌|烦我)"
     r"|(拒绝|不来|不去|不方便|不想|不约|不肯|不愿|没空|推掉).{0,8}(为什么|为啥|原因|到底|是不是|真的?)"
 )
-NO_WHY = "带回来的只有一句「这次没成」，原因我不去追问，也不猜。想换个时间，或者换件事，跟我说。"
+NO_WHY = "我只知道这次没成。原因我不去问，也不猜。想换个时间，或者换件事，跟我说。"
 
 
 def listen(text, c, today):
@@ -707,21 +804,18 @@ def honest(line, must, facts, size):
 
 def speak(what, must, facts, size, plain):
     if key():
-        for _ in range(2):
-            try:
-                line = str(
-                    model(
-                        SPEAK % (size, what),
-                        "事实：" + facts + "\n原样：" + "、".join(must),
-                        4,
-                        0.8,
-                        120,
-                    ).get("line", "")
-                ).strip()
-                if honest(line, must, facts + "".join(must), size):
-                    return line
-            except Exception:
-                break
+        try:
+            line = model(
+                SPEAK % (size, what),
+                "事实：" + facts + "\n原样：" + "、".join(must),
+                timeout=8,
+                heat=0.8,
+                size=120,
+                shape=one_line("line", lambda v: honest(v, must, facts + "".join(must), size)),
+            )
+            return line if line[-1] in "。？?" else line + "。"
+        except Exception:
+            logger.info("bump speak: plain wording used")
     return plain
 
 

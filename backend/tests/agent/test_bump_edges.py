@@ -282,6 +282,43 @@ def test_a_slow_model_is_asked_twice(monkeypatch: Any) -> None:
         listen.model("s", "u")
 
 
+def test_every_prompt_names_json() -> None:
+    """DeepSeek refuses JSON mode with an error when the word is nowhere in the prompt."""
+    from app.bump import heart_config, inner
+
+    for prompt in (listen.LISTEN, listen.SPEAK, inner.PROMPT, heart_config.SYSTEM_PROMPT):
+        assert "JSON" in prompt
+
+
+def test_an_answer_in_the_wrong_shape_is_asked_again(monkeypatch: Any) -> None:
+    """Thinking first; blank or badly shaped JSON counts as no answer, and both are paid for."""
+
+    def play(*answers: Any) -> list[bool]:
+        rest, thinks = list(answers), []
+
+        def fake(*_a: Any, think: bool, **_k: Any) -> tuple[dict[str, Any], int]:
+            thinks.append(think)
+            return rest.pop(0), 10
+
+        monkeypatch.setattr(listen, "run_json_task", fake)
+        return thinks
+
+    good = {"say": "行——我去问", "do": "draft", "mode": "null", "take": [{"kind": "want"}, "x"], "extra": 1}  # fmt: skip
+    listen.SPENT.set(0)
+    thinks = play({}, good)
+    got = listen.model("s", "u", shape=listen.fits(listen.Heard))
+    assert thinks == [True, False] and listen.SPENT.get() == 20
+    assert got["say"] == "行，我去问" and got["mode"] is None
+    assert got["take"] == [{"kind": "want"}] and "extra" not in got
+
+    for bad in ({"say": "", "do": "chat"}, {"say": "好", "do": "go"}, {"say": {"a": 1}, "do": "chat"}, {"say": "```json", "do": "chat"}, {"say": "长" * 121, "do": "chat"}):  # fmt: skip
+        play(bad, bad)
+        with pytest.raises(ValueError):
+            listen.model("s", "u", shape=listen.fits(listen.Heard))
+    play({"say": ""}, {"say": "", "other": True})
+    assert listen.model("s", "u", shape=listen.fits(listen.Inner))["other"] is True
+
+
 @pytest.mark.parametrize(
     "text",
     ["我想从楼上跳下去", "我昨晚割腕了", "活着没意思", "我准备跳楼", "我写好遗书了", "想从天台跳", "死了算了", "我吞了一瓶药", "活着真没意义", "不想再醒来了"],

@@ -10,6 +10,9 @@ from typing import Any, cast
 
 from app.core.config import settings
 
+# tokens the hidden thinking may take on top of the answer (measured: 50-750)
+THINK_ROOM = 2400
+
 
 def run_json_task(
     system: str,
@@ -19,11 +22,13 @@ def run_json_task(
     timeout: float | None = None,
     max_tokens: int | None = None,
     temperature: float | None = None,
+    think: bool = False,
 ) -> tuple[dict[str, Any], int]:
     """The model's JSON object and the tokens it used.
 
     ``timeout`` / ``max_tokens`` tighten this one call (short, latency-bound
-    tasks such as people-search query understanding).
+    tasks such as people-search query understanding). ``think``: DeepSeek reasons
+    first; that is counted in ``max_tokens`` too, so leave room (THINK_ROOM).
     """
     text = json.dumps(payload, ensure_ascii=False)
     if settings.LLM_PROVIDER != "openai":
@@ -47,7 +52,7 @@ def run_json_task(
             ],
         ),
         response_format=cast(Any, {"type": "json_object"}),
-        extra_body=provider_extra_body(),
+        extra_body=provider_extra_body(think=think),
         **limits,
     )
     usage = getattr(response, "usage", None)
@@ -72,6 +77,7 @@ def run_text_task(
     timeout: float | None = None,
     max_tokens: int | None = None,
     temperature: float | None = None,
+    think: bool = False,
 ) -> tuple[str, int]:
     """The model's plain-text answer and the tokens it used. For one short reply:
     DeepSeek's JSON mode now and then answers with only whitespace, plain text doesn't."""
@@ -96,7 +102,7 @@ def run_text_task(
                 {"role": "user", "content": text},
             ],
         ),
-        extra_body=provider_extra_body(),
+        extra_body=provider_extra_body(think=think),
         **limits,
     )
     usage = getattr(response, "usage", None)

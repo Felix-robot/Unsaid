@@ -411,7 +411,8 @@ def test_canary(room: Room, monkeypatch: pytest.MonkeyPatch) -> None:
 
     def model(system: str, text: str, **_: Any) -> dict[str, Any]:
         prompts.append(system + text)
-        return {"ask": "回看今天，你以后还想继续联系吗？"}
+        shape = _["shape"]
+        return shape({"ask": "回看今天，你以后还想继续联系吗？"})
 
     monkeypatch.setattr(L, "key", lambda: "k")
     monkeypatch.setattr(L, "model", model)

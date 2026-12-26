@@ -37,7 +37,7 @@ from app.billing.service import community_has, group_replies_today, user_limits
 from app.community.brief import readable_messages, record_tokens, sender_names
 from app.community.models import Community
 from app.community.policy import active_membership_for
-from app.llm.tasks import run_json_task, run_text_task
+from app.llm.tasks import THINK_ROOM, run_json_task, run_text_task
 from app.messaging.models import CommunityMessage, utc_now
 from app.messaging.service import _append_room_event, _locked_room
 from app.messaging.share import message_display_text
@@ -264,24 +264,25 @@ def _model_reply(
         return canned_reply(str(p.get("ask", "")))
 
     tokens = 0
-    try:
-        text = ""
-        for temperature in (1.0, 0.7):  # a calmer second try if the first comes back empty
+    text = ""
+    # thinks first; without it if that was too slow or came back empty. Both fit in ``timeout``
+    for think, temperature, share in ((True, 1.0, 0.65), (False, 0.7, 0.35)):
+        try:
             raw, used = run_text_task(
                 _PROMPT,
                 payload,
                 fake,
-                timeout=timeout,
-                max_tokens=320,
+                timeout=timeout * share,
+                max_tokens=320 + THINK_ROOM if think else 320,
                 temperature=temperature,
+                think=think,
             )
             tokens += used
             text = _clean_reply(raw)
-            if text:
-                break
-    except Exception:
-        logger.warning("Tiro group reply: model unavailable", exc_info=True)
-        return canned_reply(payload["ask"]), tokens
+        except Exception:
+            logger.warning("Tiro group reply: no answer (think=%s)", think, exc_info=True)
+        if text:
+            break
     return (text or canned_reply(payload["ask"])), tokens
 
 
