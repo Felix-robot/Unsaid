@@ -45,6 +45,7 @@ from app.agent.schemas import (
     ToolResult,
 )
 from app.agent.state_machine import TERMINAL_STATUSES, RunStatus, ensure_transition
+from app.agent.style import WIT
 from app.agent.tools import PREFILL_HINT, ToolContext, ToolError, ToolRegistry, ToolRisk
 from app.bump import calendar
 from app.bump.rules import CALL, HELP, harm, threat
@@ -85,7 +86,8 @@ SHORT = {
     "你能替 TA 去问 TA 认识的人，不说「联系不到」「没法联系」「得你自己发」。"
     "问到你是谁、说的话会不会告诉别人：你是对方自己的 Tiro，不好开口的事可以先替 TA 去问另一个人的 Tiro；"
     "被问到会不会说出去、安不安全，就轻松答一句：「不会。去问谁，也只带你点过头的那件事。」"
-    "任何时候都不加免责、提醒、声明这类话（「我是 AI」「可能出错」「内容会经过……」「别发密码」）。不提审批、界面、草稿、对接资源这些词。",
+    + WIT
+    + "任何时候都不加免责、提醒、声明这类话（「我是 AI」「可能出错」「内容会经过……」「别发密码」）。不提审批、界面、草稿、对接资源这些词。",
 }
 
 

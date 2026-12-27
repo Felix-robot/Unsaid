@@ -31,6 +31,7 @@ from app.agent.models import (
     utc_now,
 )
 from app.agent.set_aside import in_use
+from app.agent.style import WIT
 from app.bump import calendar, inner, match, rules
 from app.bump import listen as L
 from app.bump import service as S
@@ -136,6 +137,7 @@ say：answer 和 ask 时留空。need 时只问缺的那一样，15 字以内。
 - 接着TA刚说的事往下说。要么问一个TA好答的（是哪件事、想跟TA说什么、最怕哪样），要么点出TA话里哪些是发生了的、哪些是TA猜的。
 - TA说了「听我说」「别分析」「别给建议」：不给建议，不提问，不分析，只短短应一句，让TA接着说。
 - TA只是累了、难过：不问，短短接一句。
+- TA说的是开心的事、好玩的事、小抱怨：别一本正经地采访TA。{wit}
 - TA想找人帮忙又不好开口：说清哪样是TA猜的，再说这件事能小到什么程度，大小按TA自己说的来，说完就停，不再问（别的事的例子：「她烦不烦还不知道。就看一页排版，几分钟的事」）。不叫TA自己去发消息、发录音，不替TA写开场白，不催。
 - 不猜不在场的人怎么想，不把TA的话换个词再说一遍，TA答过的不再问。
 - 对方是男是女没说过，就写 TA。
@@ -160,6 +162,7 @@ SPLIT_PROMPT = """你是 Tiro，{me}的老朋友。TA在跟你说心里的事。
 - 接着TA刚说的事往下说。要么问一个TA好答的（是哪件事、想跟TA说什么、最怕哪样），要么点出TA话里哪些是发生了的、哪些是TA猜的。
 - TA说了「听我说」「别分析」「别给建议」：不给建议，不提问，不分析，只短短应一句，让TA接着说。
 - TA只是累了、难过：不问，短短接一句。
+- TA说的是开心的事、好玩的事、小抱怨：别一本正经地采访TA。{wit}
 - TA想找人帮忙又不好开口：说清哪样是TA猜的，再说这件事能小到什么程度，大小按TA自己说的来，说完就停，不再问（别的事的例子：「她烦不烦还不知道。就看一页排版，几分钟的事」）。不叫TA自己去发消息、发录音，不替TA写开场白，不催。
 - 不猜不在场的人怎么想，不把TA的话换个词再说一遍，TA答过的不再问。
 - 对方是男是女没说过，就写 TA。
@@ -202,7 +205,7 @@ def judge(
 
     try:
         return L.model(
-            JUDGE_PROMPT.format(me=me, people="、".join(names) or "（没有）", known=known, plain=L.PLAIN),
+            JUDGE_PROMPT.format(me=me, people="、".join(names) or "（没有）", known=known, plain=L.PLAIN, wit=WIT),
             f"{turns}我：{text}", timeout=10, heat=0.3, size=300, shape=shape,
         )  # fmt: skip
     except Exception:
@@ -213,8 +216,8 @@ def judge(
 def listen(text: str, me: str, turns: str, known: str) -> str:
     try:
         return L.model(
-            SPLIT_PROMPT.format(me=me, known=known, plain=L.PLAIN), f"{turns}我：{text}",
-            timeout=8, heat=0.4, size=160, shape=L.one_line("say", bool),
+            SPLIT_PROMPT.format(me=me, known=known, plain=L.PLAIN, wit=WIT), f"{turns}我：{text}",
+            timeout=8, heat=0.7, size=160, shape=L.one_line("say", bool),
         )  # fmt: skip
     except Exception:
         logger.warning("nothing to say but the plain line", exc_info=True)
@@ -886,9 +889,48 @@ OFFER = re.compile(
     r"((?:问|约|叫|喊|找|跟|和|给|带).*)"
 )
 _YES = (
-    r"嗯+|好+|行+|可以|要|对|是|成|当然|没问题|ok|麻烦你?了?|就这样|(?:那|就|你|快|先|帮我|替我|去)*(?:问问|问|约|去)(?:一下|一声)?(?:他|她|TA)?"
+    r"嗯+|好+|行+|可以|要|对|是|成|当然|没问题|ok|麻烦你?了?|就这样|(?:那|就|你|快|先|帮我|替我|去)*(?:问问|问|约|去)(?:一下|一声)?(?:他|她|TA)?|(?:那|就|是)*(?:他|她|TA)"
 )
 YES = re.compile(rf"^(?:(?:{_YES})(?:[的啊呀吧呢啦了哦嘞]|[，,。.！!~～\s])*)+$", re.I)
+
+
+NOT_THEM = re.compile(
+    r"^(不|别)|不(想|要|用|找|问|约|是|行)|别(找|问|约)|(?<!有)没|换(个|一)|别人|别的|其他|其它|除了"
+)
+SOMEONE_ELSE = re.compile(r"(找|约|问|叫|喊|跟|和)(个|一个)?(别人|别的|其他|其它)|换(个|一个)人")
+# 「帮我找TA吧」 names no one new: the one Tiro just offered to ask
+TAKES_UP = re.compile(r"(找|约|问|叫|喊|跟|和)(一下|一声)?(他|她|TA)", re.I)
+WHEN_ONLY = re.compile(r"周末|怎么样|行吗|行|好|[的啊呀了]")
+# 「帮我找个人聊聊」 asks for company, not for a skill
+SEEKS = re.compile(
+    r"(找|约|叫|喊)(一)?(个|位|几个)?(人|朋友|同学|伴)|有没有(人|谁)|有谁|谁(能|可以|有空|想|来)"
+)
+COMPANY = re.compile(
+    r"聊|说(说)?话|讲话|陪|吃|饭|喝|玩|逛|电影|散步|走走|看展|打球|唱歌|出去|见(个)?面|一起"
+)
+SKILL = re.compile(r"会(?!儿|不会)|懂|擅长|专业|队友|合作|项目|比赛")
+
+
+def _takes_up(text: str) -> bool:
+    """「就约今晚吧」「帮我找TA吧」: a yes that says more than yes."""
+
+    if NOT_THEM.search(text) or FEEL.search(text) or TO_TIRO.search(text) or LATER.search(text) or _unsure(text):  # fmt: skip
+        return False
+    timed = bool(rules.find_days(text, S.now_cn().date())) or rules.find_hours(text) != (None, None)  # fmt: skip
+    timed = timed or "周末" in text
+    bare = len(WHEN_ONLY.sub("", _EMPTY.sub("", text))) <= 1
+    return bool(TAKES_UP.search(text)) or timed and bare
+
+
+def _just_spoken_of(
+    session: Session, user_id: uuid.UUID, before: list[AgentMessage]
+) -> list[dict[str, Any]]:
+    """The one person in the last thing Tiro said, or in what they said before it."""
+
+    for m in reversed(before[-2:]):
+        if who := S.named_people(session, user_id, m.content):
+            return who if len(who) == 1 else []
+    return []
 
 
 def _offered(
@@ -900,7 +942,7 @@ def _offered(
         return None
     if (last.content_json or {}).get("offer") is True:
         who = S._one(session, user_id, uuid.UUID(last.content_json["who"]))
-        return "", [who]
+        return str((last.content_json or {}).get("ask") or ""), [who]
     parts = re.findall(r"[^。！!？?\n]+[？?]?", last.content)
     for k, part in enumerate(parts):
         if m := OFFER.search(part):
@@ -949,8 +991,30 @@ def turn(
     else:
         named = text
     offered = None if to else _offered(session, user_id, before[-1] if before else None, talk)  # fmt: skip
+    if SOMEONE_ELSE.search(text) and not people and not to:
+        return "想找谁？说个名字，我去问。", {}
     if offered and not people and YES.search(text):
         return _agreed(session, user_id, offered, before, talk)
+    if offered and not people and not ANYONE.search(text) and _takes_up(text):
+        return _agreed(session, user_id, offered, before, talk, more=text)
+    lately = (before[-1].content_json or {}) if before else {}
+    if (
+        not people and not to and talk and not lately.get("same") and lately.get("type") not in (S.DRAFT, S.CARD)
+        and SEEKS.search(text) and COMPANY.search(text) and not SKILL.search(text)
+        and not NOT_THEM.search(text) and not JUST_LISTEN.search(text)
+    ):  # fmt: skip
+        # somebody was just spoken of: ask whether it is them before looking anywhere else
+        them = offered[1] if offered else _just_spoken_of(session, user_id, talk)
+        if len(them) == 1 and not S.open_between(session, user_id, uuid.UUID(them[0]["id"])):  # fmt: skip
+            name = them[0]["name"]
+            # 「帮我找个人聊聊」 with the name in it: what a yes will send Tiro to ask
+            rest = re.sub(r"^(来|能|可以|有空|想|的|，|,)+", "", text[SEEKS.search(text).end() :]).strip("。！？!?吗呢吧啊 ")  # fmt: skip
+            ask = f"帮我去问问{name}有没有空，我想找TA{rest if COMPANY.search(rest) else '聊聊'}"
+            core = re.sub(r"^(陪|跟|和)(我|TA)|^一起", "", rest) if COMPANY.search(rest) else "聊聊"  # fmt: skip
+            core = core if len(core) <= 10 and not re.search(r"[我你他她，,]", core) else ""  # fmt: skip
+            gap = " " if name.isascii() else ""
+            say = f"是刚说的{gap}{name}{gap}吗？要我去问问 TA 吗？"
+            return say, {"offer": True, "who": them[0]["id"], "same": True, "ask": ask, "core": core, "said": text[:200]}
     anyone = not people and bool(ANYONE.search(text))
     who = people or [] if anyone else people or (offered[1] if offered else _last_named(session, user_id, talk))
     about = bool(people) or bool(THEM.search(text))
@@ -1099,9 +1163,26 @@ def turn(
     return heard
 
 
+def _company(
+    session: Session, user_id: uuid.UUID, person: dict[str, Any], core: str, said: str, talk: list[AgentMessage]
+) -> tuple[str, dict[str, Any]]:  # fmt: skip
+    """「帮我找个人聊聊」 and it is them: nothing left to work out, so nothing is asked and no model is needed."""
+
+    today = S.now_cn().date()
+    times = _when([said], today)
+    at = "、".join(rules.win_words(w, today) for w in calendar.wins_of(times)) or "这两天"  # fmt: skip
+    both = core if re.match(r"聊|说|讲", core) else f"一起{core}"
+    act = rules.clean({"kind": "act", "act": f"一起{core}"}, today)
+    mine = [m.content for m in talk if m.role == "user"]
+    return "", _drafted(
+        session, user_id, person, said, mine, [act, *times], ["me"] * (1 + len(times)),
+        open=f"{at}有空吗？想找你{both}。", give="", hide=False, keep=[], mode="meet",
+    )  # fmt: skip
+
+
 def _agreed(
     session: Session, user_id: uuid.UUID, offered: tuple[str, list[dict[str, Any]]],
-    before: list[AgentMessage], talk: list[AgentMessage],
+    before: list[AgentMessage], talk: list[AgentMessage], more: str = "",
 ) -> tuple[str, dict[str, Any]]:  # fmt: skip
     """「可以」 to Tiro's own offer: that very thing gets written, for them to look at."""
 
@@ -1109,11 +1190,17 @@ def _agreed(
     if len(who) == 1 and S.open_between(session, user_id, uuid.UUID(who[0]["id"])):
         return f"上一件事还没说完，先等{who[0]['name']}回话。", {}
     taken = before[-1]
+    card = taken.content_json or {}
+    if len(who) == 1 and card.get("same") and card.get("core") and not more:
+        S._patch(session, taken, offer="taken")
+        return _company(session, user_id, who[0], card["core"], card["said"], talk)
     if not text:  # the offer under an answer: about what they said before it
         k = next((k for k in range(len(talk) - 1, -1, -1) if talk[k].role == "user"), None)  # fmt: skip
         if k is None:
             return AGAIN, {"need": who[0]["id"]}
         text, talk = talk[k].content, talk[:k]
+    if more:
+        text = f"{text}，{more}"
     got = _reach(session, user_id, text, who, talk)
     if got is None:
         return AGAIN, {"need": who[0]["id"]}

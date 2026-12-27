@@ -411,11 +411,12 @@ def _utc(value: Any) -> Any:
     return value
 
 
-
 _TAG_REASON = re.compile(r"^标签「(.+)」$")
 
 
-def _apply_trust(session: Session, found: dict[Any, dict[str, Any]], top: int = 30) -> None:
+def _apply_trust(
+    session: Session, found: dict[Any, dict[str, Any]], top: int = 30
+) -> None:
     """A matched tag that others vouch for or that has a work link ranks higher, and the
     reason says so (app.trust: 自述 / 有作品 / N 人认可). Only the best ``top`` are looked at."""
     from app.trust.service import normalize_tag, tag_trust
@@ -438,6 +439,7 @@ def _apply_trust(session: Session, found: dict[Any, dict[str, Any]], top: int = 
             elif mark.level == "endorsed":
                 reasons[-1] = f"{reason}，{len(mark.endorsements)} 人认可"
         item["reasons"] = reasons
+
 
 def find_people(
     session: Session,
@@ -597,8 +599,11 @@ def find_people(
             if community is None or membership is None:
                 continue
             for member in findable_members(
-                session, community=community, membership=membership,
-                viewer_id=user_id, hidden=hidden,
+                session,
+                community=community,
+                membership=membership,
+                viewer_id=user_id,
+                hidden=hidden,
             ):
                 if not member.said:
                     continue
@@ -752,7 +757,10 @@ CLARIFY_REPLY = "想找什么样的人？说一句就行，比如会剪视频的
 
 
 def people_reply(result: dict[str, Any]) -> str:
+    # the sentences below say 合适的 themselves
     who = str(result.get("who") or "").strip()
+    while who.startswith("合适的"):
+        who = who.removeprefix("合适的").strip()
     if not who:
         terms = result.get("terms") or []
         who = f"和「{terms[0]}」相关的人" if terms else "人"
@@ -765,10 +773,7 @@ def people_reply(result: dict[str, Any]) -> str:
                 f"主页名片里暂时没搜到{who}，但发现里有 {post_count} 条相关的供需/招募帖，"
                 "可以直接看帖或联系作者："
             )
-        return (
-            f"还没找到合适的{who}。现在用的人还不多，可以把需求发出去，"
-            "有合适的人我再告诉你。"
-        )
+        return f"还没找到合适的{who}。现在用的人还不多，换个说法我再找找。"
     suffix = f"（另附 {post_count} 条相关供需帖）" if post_count > 0 else ""
     if count > len(result.get("candidates") or []):
         return f"找到 {count} 位可能合适的{who}{suffix}，先给你看最合适的几位："

@@ -20,7 +20,7 @@ from app.agent.models import (
     DemandRequest,
     UserBlock,
 )
-from app.agent.people_finder import CLARIFY_REPLY, search_terms
+from app.agent.people_finder import CLARIFY_REPLY, people_reply, search_terms
 from app.community.models import CommunityProfileProjection
 from app.content.profiles import PublicProfile, PublicProfileTag
 from app.core.config import settings
@@ -265,7 +265,7 @@ def test_zero_results_say_so_and_offer_publishing(
     assert reply.content_json["count"] == 0
     assert reply.content_json["candidates"] == []
     assert reply.content.startswith("还没找到合适的")
-    assert "把需求发出去" in reply.content
+    assert "需求" not in reply.content and "告诉你" not in reply.content
     assert (
         db.exec(select(DemandRequest).where(DemandRequest.owner_id == me.id)).first()
         is None
@@ -523,3 +523,14 @@ def test_privacy_filters_hold_with_model_terms(
 def test_group_words_and_tiro_mention_are_not_search_terms() -> None:
     assert search_terms("@Tiro 群里谁会做小程序？") == ["小程序"]
     assert search_terms("群友里有没有做设计的") == ["设计"]
+
+
+def test_reply_never_doubles_the_word_suitable() -> None:
+    for who, said in (
+        ("合适的人", "合适的人"),
+        ("合适的", "合适的人"),
+        ("剪辑", "合适的剪辑"),
+    ):
+        for count in (0, 2):
+            text = people_reply({"who": who, "count": count, "candidates": [{}, {}]})
+            assert said in text and "合适的合适的" not in text
